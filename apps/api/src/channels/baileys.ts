@@ -200,7 +200,7 @@ async function connect(s: Session) {
         ?.statusCode;
       if (s.stopping) return;
       if (code === DisconnectReason.loggedOut) {
-        await rm(dir, { recursive: true, force: true });
+        await removeSessionFiles(dir);
         sessions.delete(s.channelId);
         await setStatus(s.channelId, {
           status: 'DISCONNECTED',
@@ -314,6 +314,12 @@ async function stopSession(channelId: string) {
 }
 
 /** Log out from WhatsApp and wipe credentials. */
+/** Deletes a session folder and its one-time plaintext backup (from the M9 encryption upgrade). */
+export async function removeSessionFiles(dir: string) {
+  await rm(dir, { recursive: true, force: true });
+  await rm(`${dir}.plain-backup`, { recursive: true, force: true });
+}
+
 export async function logoutSession(channelId: string, userId: string) {
   const s = sessions.get(channelId);
   if (s) {
@@ -323,7 +329,7 @@ export async function logoutSession(channelId: string, userId: string) {
     s.sock?.end(undefined);
     sessions.delete(channelId);
   }
-  await rm(sessionDir(userId, channelId), { recursive: true, force: true });
+  await removeSessionFiles(sessionDir(userId, channelId));
 }
 
 /** Restore sessions that were connected before the last shutdown. */

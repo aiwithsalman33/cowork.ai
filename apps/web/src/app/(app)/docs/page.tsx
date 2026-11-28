@@ -28,6 +28,7 @@ const sections = [
     body: [
       'Agent Config → API Keys. Pick a provider (OpenAI, Anthropic, Google, Groq, OpenRouter, DeepSeek or Mistral), choose a model and paste your key.',
       'You pay the provider directly. Keys are encrypted and never shown again. Use “Test” to check it works.',
+      'Set a monthly spending limit on the key in your AI provider’s dashboard (billing or usage limits), so costs can never run away.',
       'Cheaper models (marked $) are fine for most support conversations.',
     ],
     link: { href: '/agent?tab=keys', label: 'Open API Keys' },

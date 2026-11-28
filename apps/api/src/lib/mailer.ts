@@ -97,6 +97,32 @@ export function resetPasswordEmail(to: string, name: string, url: string): MailM
   };
 }
 
+/** Someone tried to sign up with an email that already has an account (audit L1). */
+export function existingAccountEmail(
+  to: string,
+  name: string,
+  loginUrl: string,
+  resetUrl: string,
+): MailMessage {
+  return {
+    to,
+    subject: `You already have a ${BRAND.name} account`,
+    text: `Hi ${name},
+
+Someone (maybe you) tried to create a ${BRAND.name} account with this email, but you already have one.
+Sign in: ${loginUrl}
+Forgot your password? ${resetUrl}
+
+If this wasn't you, you can ignore this email — nothing was changed.`,
+    html: layout(
+      'You already have an account',
+      `Hi ${escapeHtml(name)}, someone (maybe you) tried to sign up with this email. Your account already exists.`,
+      { label: 'Sign in', url: loginUrl },
+      `Forgot your password? Reset it at ${escapeHtml(resetUrl)}. If this wasn't you, ignore this email — nothing was changed.`,
+    ),
+  };
+}
+
 function escapeHtml(s: string) {
   return s.replace(
     /[&<>"']/g,

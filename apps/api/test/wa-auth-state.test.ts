@@ -66,3 +66,17 @@ describe('encrypted WhatsApp sessions (M9)', () => {
     expect(() => openSession(tampered)).toThrow();
   });
 });
+
+describe('logout cleanup (Phase 0)', () => {
+  it('logging out deletes the session folder and its plaintext backup', async () => {
+    const { logoutSession, sessionDir } = await import('../src/channels/baileys.js');
+    const { mkdir } = await import('node:fs/promises');
+    const dir = sessionDir('user-cleanup', 'chan-cleanup');
+    await mkdir(dir, { recursive: true });
+    await mkdir(`${dir}.plain-backup`, { recursive: true });
+    await writeFile(join(`${dir}.plain-backup`, 'creds.json'), '{}');
+    await logoutSession('chan-cleanup', 'user-cleanup');
+    await expect(stat(dir)).rejects.toThrow();
+    await expect(stat(`${dir}.plain-backup`)).rejects.toThrow();
+  });
+});

@@ -74,13 +74,14 @@ It decrypts AI keys, channel credentials, Google tokens and WhatsApp sessions. C
 
 ### What is backed up
 
-| What                                                      | Where in the bucket                             | How                                |
-| --------------------------------------------------------- | ----------------------------------------------- | ---------------------------------- |
-| PostgreSQL database (all tenant data, payments, settings) | `db/coworkai-YYYYMMDD-HHMM.dump.gz`             | `pg_dump -Fc`, gzipped             |
-| WhatsApp QR sessions (`wa_sessions` volume)               | `wa-sessions/coworkai-YYYYMMDD-HHMM.tar.gz.age` | tar + gzip, **encrypted with age** |
+| What                                                      | Where in the bucket                             | How                                                                |
+| --------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
+| PostgreSQL database (all tenant data, payments, settings) | `db/coworkai-YYYYMMDD-HHMM.dump`                | `pg_dump -Fc -Z 6`, checked with `pg_restore --list` before upload |
+| WhatsApp QR sessions (`wa_sessions` volume)               | `wa-sessions/coworkai-YYYYMMDD-HHMM.tar.gz.age` | tar + gzip, **encrypted with age**                                 |
 
 - Runs every night at **02:30 IST** from the `backup` service (`docker/backup/backup.sh`).
-- Keeps `BACKUP_RETENTION_DAYS` days (default 14) and deletes older objects.
+- After a **successful** run only: deletes dumps older than `BACKUP_RETENTION_DAYS` (default 14), but always keeps the **newest 7** database dumps. A failed run deletes nothing.
+- Test the scripts with `sh docker/backup/test-backup.sh` (needs `docker compose up -d db`).
 - Pings `BACKUP_HEARTBEAT_URL` after each successful run, so an uptime monitor can alert when a night is missed.
 - If the `BACKUP_S3_*` settings are missing, the service logs a warning and does nothing; it never stops the app.
 - WhatsApp sessions are skipped (with a warning) when `BACKUP_AGE_RECIPIENT` is empty. They are never uploaded unencrypted.
@@ -114,7 +115,7 @@ dc logs --tail 50 backup        # check the result
 
 ```bash
 dc exec backup /bin/sh /backup/restore.sh --list                          # available dumps
-dc exec backup /bin/sh /backup/restore.sh db/coworkai-20261128-2100.dump.gz  # into a NEW scratch DB
+dc exec backup /bin/sh /backup/restore.sh db/coworkai-20261128-2100.dump     # into a NEW scratch DB (old *.dump.gz files also work)
 ```
 
 The scratch restore prints row counts for `User`, `Message` and `Payment`. Check them, then drop the scratch database (the script prints the command).

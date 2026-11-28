@@ -29,7 +29,10 @@ function messages(feature, vars) {
   return out;
 }
 
-const make = (feature) => ({ vars }) => JSON.stringify(messages(feature, vars));
+const make =
+  (feature) =>
+  ({ vars }) =>
+    JSON.stringify(messages(feature, vars));
 
 module.exports = {
   agent: make('agent'),

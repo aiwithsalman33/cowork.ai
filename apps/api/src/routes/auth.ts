@@ -10,9 +10,10 @@ import {
 import { env } from '../config.js';
 import { prisma } from '../db/client.js';
 import { parse } from '../lib/validate.js';
-import { badRequest, conflict, forbidden, HttpError, unauthorized } from '../lib/errors.js';
+import { badRequest, forbidden, HttpError, unauthorized } from '../lib/errors.js';
 import {
   MailNotConfiguredError,
+  existingAccountEmail,
   newSignupAdminEmail,
   resetPasswordEmail,
   sendMail,
@@ -63,7 +64,20 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/signup', { config: authLimit }, async (req, reply) => {
     const input = parse(signupSchema, req.body);
     const exists = await prisma.user.findUnique({ where: { email: input.email } });
-    if (exists) throw conflict('An account with this email already exists. Sign in instead.');
+    if (exists) {
+      // Same answer as a new account, so sign-up cannot be used to find out who has an account (L1).
+      // The real owner gets an email instead. Hashing keeps the response time the same.
+      await hashPassword(input.password);
+      await sendMail(
+        existingAccountEmail(
+          exists.email,
+          exists.name,
+          `${env.WEB_ORIGIN}/login`,
+          `${env.WEB_ORIGIN}/forgot-password`,
+        ),
+      ).catch((err) => logger.warn({ err: (err as Error).message }, 'existing-account email failed'));
+      return reply.code(201).send({ created: true, email: input.email });
+    }
     const defaultSkills = await prisma.skill.findMany({
       where: { slug: { in: DEFAULT_SKILL_SLUGS }, isPublic: true },
       select: { id: true },

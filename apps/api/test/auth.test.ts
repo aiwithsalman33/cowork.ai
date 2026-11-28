@@ -1,6 +1,15 @@
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { call, cookiesFrom, getApp, lastEmailToken, prisma, randomIp, signup } from './helpers.js';
+import {
+  call,
+  cookiesFrom,
+  getApp,
+  lastEmailToken,
+  prisma,
+  randomIp,
+  signup,
+  testOutbox,
+} from './helpers.js';
 
 const uniq = () => `u${Date.now()}_${Math.floor(Math.random() * 1e6)}@test.dev`;
 
@@ -148,7 +157,12 @@ describe('auth', () => {
 
   it('rejects duplicate signup of a verified account and bad passwords', async () => {
     const s = await signup();
-    expect((await rawSignup(s.email)).statusCode).toBe(409);
+    // same answer as a brand-new account (L1); the owner is emailed instead
+    const again = await rawSignup(s.email);
+    expect(again.statusCode).toBe(201);
+    expect(again.json()).toEqual({ created: true, email: s.email });
+    expect(testOutbox.some((m) => m.to === s.email && /already have/i.test(m.subject))).toBe(true);
+    expect(await prisma.user.count({ where: { email: s.email } })).toBe(1);
     expect((await post('/api/auth/login', { email: s.email, password: 'nope-nope' })).statusCode).toBe(401);
   });
 

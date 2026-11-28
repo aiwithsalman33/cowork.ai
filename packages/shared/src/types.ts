@@ -148,3 +148,17 @@ export interface Paginated<T> {
   page: number;
   pageSize: number;
 }
+
+export interface KnowledgeDocumentDTO {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: 'PROCESSING' | 'READY' | 'FAILED';
+  error: string | null;
+  pages: number | null;
+  charCount: number;
+  chunkCount: number;
+  enabled: boolean;
+  createdAt: string;
+}

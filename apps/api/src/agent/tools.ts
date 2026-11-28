@@ -11,6 +11,7 @@ import {
   sendGmail,
 } from '../integrations/google.js';
 import { logEvent } from '../services/audit.js';
+import { searchKnowledge } from '../services/knowledge.js';
 
 export interface SheetRef {
   id: string;
@@ -37,6 +38,8 @@ export interface ToolContext {
   google: Set<Toolkit>;
   googleSettings: { calendarId?: string };
   sheets: SheetRef[];
+  /** the tenant has enabled, ready knowledge documents (and the knowledge_docs flag is on) */
+  knowledge?: boolean;
 }
 
 export const TOOL_DEFS: Record<ToolName, ToolDef> = {
@@ -133,6 +136,16 @@ export const TOOL_DEFS: Record<ToolName, ToolDef> = {
       required: ['sheet_name'],
     },
   },
+  search_knowledge: {
+    name: 'search_knowledge',
+    description:
+      "Search the business's uploaded knowledge documents (manuals, policies, price lists) for facts to answer the customer.",
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'What to look for, in a few words' } },
+      required: ['query'],
+    },
+  },
 };
 
 /** Which Google service a tool needs (null = works without Google). */
@@ -144,15 +157,18 @@ const REQUIRES: Record<ToolName, Toolkit | null> = {
   search_drive: 'googledocs',
   read_doc: 'googledocs',
   read_sheet: 'googlesheets',
+  search_knowledge: null,
 };
 
 export function availableTools(
   requested: Set<ToolName>,
-  ctx: Pick<ToolContext, 'google' | 'sheets' | 'docs'>,
+  ctx: Pick<ToolContext, 'google' | 'sheets' | 'docs' | 'knowledge'>,
 ): ToolName[] {
   const tools = new Set(requested);
   // Lookup sheets are always usable once added in Agent Config — no skill needed.
   if (ctx.sheets.some((s) => s.purpose === 'LOOKUP')) tools.add('read_sheet');
+  if (ctx.knowledge) tools.add('search_knowledge');
+  else tools.delete('search_knowledge');
   return [...tools].filter((t) => {
     const need = REQUIRES[t];
     if (t === 'read_sheet' && !ctx.sheets.some((s) => s.purpose === 'LOOKUP')) return false;
@@ -382,6 +398,13 @@ const EXECUTORS: Record<
   search_drive: driveSearch,
   read_doc: docRead,
   read_sheet: sheetRead,
+  search_knowledge: async (args, ctx) => {
+    const hits = await searchKnowledge(ctx.userId, str(args.query), 5);
+    return {
+      ok: true,
+      results: hits.map((h) => ({ document: h.documentName, heading: h.heading, text: h.content })),
+    };
+  },
 };
 
 export async function runTool(

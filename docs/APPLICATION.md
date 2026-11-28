@@ -373,6 +373,8 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 
 Design: light-only green + white design system (tokens in `apps/web/src/app/globals.css`; components in `apps/web/src/components/ui/`). App shell: sidebar grouped Home / Inbox / Automation / AI Agent / Customers / Settings (240 px, collapses to 72 px, drawer on phones), ⌘K command palette, plan + usage pill, user menu (change password, sign out), page error boundaries with auto-reload after deploys.
 
+Knowledge documents (`knowledge_docs` flag): `POST /api/knowledge/documents` (multipart, 10 MB, PDF/DOCX/TXT/MD by magic bytes, 20 uploads/hour) saves a PROCESSING `KnowledgeDocument` and queues `knowledge-ingest` (pg-boss, one at a time). The job extracts text (`unpdf`, `mammoth`; max 300 pages / 500,000 chars), chunks it (~1,200 chars, 150 overlap, headings kept) into `KnowledgeChunk` rows with a generated `tsv` column (GIN index, `simple` config) and deletes the temp file. `searchKnowledge()` uses `websearch_to_tsquery` + `ts_rank_cd` with an ILIKE fallback; `runAgent` adds up to 5 excerpts (6,000 chars) as one `<untrusted source="knowledge">` message and offers `search_knowledge`. Other routes: list, PATCH `{enabled,name}`, DELETE, `/:id/preview`, `POST /api/knowledge/search`. Limits: `knowledgeDocs`, `knowledgeChars`.
+
 Feature flags for v2 features: `flows`, `knowledge_docs`, `product_sheets` — created OFF in production and ON in development/tests (a missing row behaves the same way); `/api/auth/me` returns them as `user.features`. Turn them on in Admin → Feature flags.
 
 ---

@@ -8,8 +8,8 @@ name: CI
 
 on:
   push:
-    # main deploys; fix/** branches get the same checks before a PR exists (deploy jobs stay main-only)
-    branches: [main, 'fix/**']
+    # main deploys; fix/** and feat/** branches get the same checks before a PR exists (deploy jobs stay main-only)
+    branches: [main, 'fix/**', 'feat/**']
   pull_request:
   workflow_dispatch:
 

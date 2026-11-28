@@ -1,8 +1,9 @@
 #!/bin/sh
 # CoWork AI — restore a database backup (audit C3).
 #
-#   restore.sh db/coworkai-20261128-2100.dump.gz              → restores into a NEW scratch database
-#   restore.sh db/coworkai-20261128-2100.dump.gz --into-live  → replaces the live database (asks first)
+#   restore.sh db/coworkai-20261128-2100.dump              → restores into a NEW scratch database
+#   restore.sh db/coworkai-20261128-2100.dump --into-live  → replaces the live database (asks first)
+#   (older backups named *.dump.gz still work)
 #   restore.sh --list                                         → shows available backups
 #
 # Run inside the backup container:  docker compose -f docker-compose.prod.yml exec backup /backup/restore.sh …
@@ -40,8 +41,11 @@ trap 'rm -rf "$work"' EXIT
 
 start=$(date +%s)
 log "downloading $object"
-rclone copyto "$DEST/$object" "$work/backup.dump.gz"
-gunzip "$work/backup.dump.gz"
+case "$object" in
+  *.dump.gz) rclone copyto "$DEST/$object" "$work/backup.dump.gz" && gunzip "$work/backup.dump.gz" ;;
+  *) rclone copyto "$DEST/$object" "$work/backup.dump" ;;
+esac
+pg_restore --list "$work/backup.dump" > /dev/null || { log "ERROR: this file is not a readable database dump"; exit 1; }
 
 if [ "$mode" = "--into-live" ]; then
   printf '%s' "This REPLACES the live database \"$LIVE\". Stop the app first. Type the database name to continue: "

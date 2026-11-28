@@ -90,6 +90,12 @@ describe('admin panel', () => {
     const ov = await call(admin, 'GET', '/api/admin/overview');
     expect(ov.statusCode).toBe(200);
     expect(ov.json().series).toHaveLength(30);
+    expect(typeof ov.json().kpis.failedReplies15m).toBe('number');
+    await prisma.eventLog.create({
+      data: { userId: target.userId, level: 'ERROR', type: 'reply.failed', message: 'x' },
+    });
+    const after = await call(admin, 'GET', '/api/admin/overview');
+    expect(after.json().kpis.failedReplies15m).toBe(ov.json().kpis.failedReplies15m + 1);
     const list = await call(admin, 'GET', `/api/admin/users?q=${encodeURIComponent(target.email)}`);
     expect(list.json().items.map((u: { id: string }) => u.id)).toEqual([target.userId]);
   });

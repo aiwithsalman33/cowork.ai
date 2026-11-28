@@ -52,7 +52,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       );
   });
 
-  // Keep the raw body for webhook signature verification (Meta, Razorpay).
+  // Keep the raw body for webhook signature verification (Meta, Cashfree).
   app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, body: Buffer, done) => {
     req.rawBody = body;
     if (body.length === 0) return done(null, {});

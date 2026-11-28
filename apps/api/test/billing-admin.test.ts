@@ -1,31 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { PLANS, planToJSON } from '@cowork/shared';
-import { hmacSha256Hex } from '../src/lib/crypto.js';
 import { isPlanActive } from '../src/services/plan.js';
 import { call, cookiesFrom, getApp, prisma, randomIp, signup, testOutbox } from './helpers.js';
-
-const SECRET = 'rzp_test_webhook_secret';
-
-async function sendRazorpay(
-  event: string,
-  sub: Record<string, unknown>,
-  eventId: string,
-  signature?: string,
-) {
-  const app = await getApp();
-  const body = JSON.stringify({ event, payload: { subscription: { entity: sub } } });
-  return app.inject({
-    method: 'POST',
-    url: '/webhooks/razorpay',
-    headers: {
-      'content-type': 'application/json',
-      'x-razorpay-signature': signature ?? hmacSha256Hex(SECRET, body),
-      'x-razorpay-event-id': eventId,
-    },
-    payload: body,
-  });
-}
 
 describe('plan state', () => {
   const base = { status: 'ACTIVE' as const, subscriptionStatus: null, currentPeriodEnd: null };
@@ -66,44 +43,11 @@ describe('plan state', () => {
   });
 });
 
-describe('Razorpay webhooks', () => {
-  it('rejects an invalid signature', async () => {
-    const res = await sendRazorpay(
-      'subscription.activated',
-      { id: 'sub_x', status: 'active' },
-      'evt_bad',
-      'nope',
-    );
-    expect(res.statusCode).toBe(400);
-  });
-
-  it('activates the plan, is idempotent, and halts access after failed payments', async () => {
-    const s = await signup();
-    const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86400;
-    const sub = {
-      id: `sub_${s.userId}`,
-      status: 'active',
-      current_end: periodEnd,
-      notes: { userId: s.userId, plan: 'STARTER' },
-    };
-
-    const first = await sendRazorpay('subscription.activated', sub, `evt_a_${s.userId}`);
-    expect(first.json().result).toBe('processed');
-    let u = await prisma.user.findUniqueOrThrow({ where: { id: s.userId } });
-    expect(u).toMatchObject({
-      plan: 'STARTER',
-      subscriptionStatus: 'active',
-      razorpaySubscriptionId: sub.id,
-    });
-    expect(isPlanActive(u)).toBe(true);
-
-    const dup = await sendRazorpay('subscription.activated', sub, `evt_a_${s.userId}`);
-    expect(dup.json().result).toBe('duplicate');
-
-    await sendRazorpay('subscription.halted', { ...sub, status: 'halted' }, `evt_h_${s.userId}`);
-    u = await prisma.user.findUniqueOrThrow({ where: { id: s.userId } });
-    expect(u.subscriptionStatus).toBe('halted');
-    expect(isPlanActive(u)).toBe(false);
+describe('billing', () => {
+  it('the old Razorpay webhook is gone (L8)', async () => {
+    const app = await getApp();
+    const res = await app.inject({ method: 'POST', url: '/webhooks/razorpay', payload: {} });
+    expect(res.statusCode).toBe(404);
   });
 
   it('billing summary reports plan usage', async () => {

@@ -369,7 +369,11 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 | Tenant | `/dashboard`, `/conversations`, `/appointments`, `/schedules`, `/learning`, `/agent` (Skills, Skill Store, Google Sheets, API Keys, Personality), `/knowledge`, `/integrations` (Channels, Google), `/billing`, `/logs`, `/docs` |
 | Admin  | `/admin` overview, `/admin/users`, `/admin/users/:id`, `/admin/plans`, `/admin/contacts`, `/admin/requests`, `/admin/skills`, `/admin/flags`, `/admin/audit`                                                                     |
 
-Design: light green + white theme (dark mode available), grouped sidebar, page error boundaries with auto-reload after deploys.
+| Dev | `/dev/ui` component gallery (development builds only) |
+
+Design: light-only green + white design system (tokens in `apps/web/src/app/globals.css`; components in `apps/web/src/components/ui/`). App shell: sidebar grouped Home / Inbox / Automation / AI Agent / Customers / Settings (240 px, collapses to 72 px, drawer on phones), ⌘K command palette, plan + usage pill, user menu (change password, sign out), page error boundaries with auto-reload after deploys.
+
+Feature flags for v2 features: `flows`, `knowledge_docs`, `product_sheets` — created OFF in production and ON in development/tests (a missing row behaves the same way); `/api/auth/me` returns them as `user.features`. Turn them on in Admin → Feature flags.
 
 ---
 

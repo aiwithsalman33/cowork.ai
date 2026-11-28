@@ -8,7 +8,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-1">
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
+      <div className="flex items-center gap-2 rounded-lg border bg-surface-muted px-3 py-2 font-mono">
         <code className="min-w-0 flex-1 truncate text-xs">{value}</code>
         <button
           className="cursor-pointer text-muted-foreground hover:text-foreground"
@@ -26,3 +26,6 @@ export function CopyField({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+
+/** Read-only code value with a copy button (alias of CopyField). */
+export { CopyField as CodeField };

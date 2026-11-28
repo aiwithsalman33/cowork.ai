@@ -33,10 +33,16 @@ test('page screenshots @smoke @shots', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
 
-  for (const p of pages) {
+  // "/knowledge#Documents" opens the page and clicks the "Documents" tab
+  for (const entry of pages) {
+    const [p, tab] = entry.split('#') as [string, string | undefined];
     await page.goto(p);
     await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: `${dir}/${name(p)}-${size}.png`, fullPage: true });
+    if (tab) await page.getByRole('tab', { name: tab }).click();
+    await page.waitForTimeout(700);
+    await page.screenshot({
+      path: `${dir}/${name(p)}${tab ? `-${tab.toLowerCase()}` : ''}-${size}.png`,
+      fullPage: true,
+    });
   }
 });

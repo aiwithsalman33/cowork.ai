@@ -126,6 +126,8 @@ model User {
   googleConnection    GoogleConnection?
   agentSheets         AgentSheet[]
   agentDocs           AgentDoc[]
+  knowledgeDocuments  KnowledgeDocument[]
+  knowledgeChunks     KnowledgeChunk[]
   emailTokens         EmailToken[]
   integrationRequests IntegrationRequest[]
   schedules           Schedule[]
@@ -619,4 +621,51 @@ model UsageEvent {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+enum KnowledgeDocStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+/** An uploaded knowledge file (PDF/DOCX/TXT/MD). Only the extracted text chunks are kept, never the file. */
+model KnowledgeDocument {
+  id         String             @id @default(cuid())
+  userId     String
+  name       String
+  mimeType   String
+  sizeBytes  Int
+  status     KnowledgeDocStatus @default(PROCESSING)
+  error      String?
+  pages      Int?
+  charCount  Int                @default(0)
+  chunkCount Int                @default(0)
+  enabled    Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks KnowledgeChunk[]
+
+  @@index([userId, createdAt])
+}
+
+/** Searchable piece of a knowledge document; "tsv" is a generated tsvector column (migration SQL). */
+model KnowledgeChunk {
+  id         String   @id @default(cuid())
+  userId     String
+  documentId String
+  ord        Int
+  heading    String?
+  content    String
+  createdAt  DateTime @default(now())
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  /// generated column, see migration 20261201100000_knowledge_documents
+  tsv      Unsupported("tsvector")?
+
+  @@index([userId])
+  @@index([documentId, ord])
 }

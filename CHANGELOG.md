@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Phase 2 — Knowledge documents
+
+- Upload PDF, DOCX, TXT or Markdown files (10 MB, detected by content; old `.doc` is refused). A background job extracts the text, splits it into sections and indexes it with PostgreSQL full-text search. The original file is not kept.
+- The agent gets the most relevant excerpts as untrusted data (never in the system prompt) and a `search_knowledge` tool, only when the tenant has documents.
+- Knowledge page: Business info · Documents · Test tabs; preview, enable/disable, delete; usage meters.
+- New plan limits (Admin → Plans): knowledge documents, knowledge characters, and (for later phases) product catalogues, product rows and flows.
+
 ### Phase 1 — Design system and app shell
 
 - New light-only design tokens (green palette, Plus Jakarta Sans / Inter / JetBrains Mono, 8/12/16 px radius, soft shadows, reduced-motion support). Dark mode removed.

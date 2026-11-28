@@ -21,6 +21,8 @@ export const TENANT_MODELS = new Set<string>([
   'Payment',
   'AgentDoc',
   'UsageEvent',
+  'KnowledgeDocument',
+  'KnowledgeChunk',
 ]);
 
 const WHERE_OPS = new Set([

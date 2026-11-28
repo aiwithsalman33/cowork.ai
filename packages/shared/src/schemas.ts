@@ -98,6 +98,7 @@ export const TOOL_NAMES = [
   'search_drive',
   'read_doc',
   'read_sheet',
+  'search_knowledge',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -283,6 +284,11 @@ export const planUpdateSchema = z.object({
     templates: z.boolean(),
     contactRepliesPerHour: z.number().int().min(1).max(10_000).default(20),
     contactRepliesPerDay: z.number().int().min(1).max(100_000).default(60),
+    knowledgeDocs: z.number().int().min(0).max(10_000).default(3),
+    knowledgeChars: z.number().int().min(0).max(100_000_000).default(200_000),
+    productSources: z.number().int().min(0).max(100).default(1),
+    productRows: z.number().int().min(0).max(100_000).default(500),
+    flows: limitNum.default(1),
   }),
 });
 export type PlanUpdateInput = z.infer<typeof planUpdateSchema>;
@@ -294,3 +300,12 @@ export const agentDocSchema = z.object({
 });
 
 export const contactUpdateSchema = z.object({ blocked: z.boolean() });
+
+// ---------- Knowledge documents (Features v2 Phase 2) ----------
+export const knowledgeDocPatchSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((v) => v.enabled !== undefined || v.name !== undefined, 'Nothing to change');
+export const knowledgeSearchSchema = z.object({ query: z.string().trim().min(1).max(500) });

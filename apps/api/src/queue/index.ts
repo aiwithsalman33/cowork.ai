@@ -7,12 +7,14 @@ export const QUEUES = {
   inbound: 'inbound-message',
   summarize: 'summarize-conversation',
   tick: 'minute-tick',
+  knowledge: 'knowledge-ingest',
 } as const;
 
 type Handlers = {
   inbound: (messageId: string, attempt: number) => Promise<void>;
   summarize: (conversationId: string) => Promise<void>;
   tick: () => Promise<void>;
+  knowledge: (documentId: string, tempPath: string, kind: string) => Promise<void>;
 };
 
 let boss: PgBoss | null = null;
@@ -50,6 +52,7 @@ export async function startQueue(withWorkers: boolean) {
   });
   await boss.createQueue(QUEUES.summarize, { retryLimit: 2, retryDelay: 30, expireInSeconds: 300 });
   await boss.createQueue(QUEUES.tick, { retryLimit: 0, expireInSeconds: 120 });
+  await boss.createQueue(QUEUES.knowledge, { retryLimit: 2, retryDelay: 10, expireInSeconds: 120 });
 
   if (withWorkers && handlers) {
     const h = handlers;
@@ -63,6 +66,14 @@ export async function startQueue(withWorkers: boolean) {
       await h.tick();
     });
     await boss.schedule(QUEUES.tick, '* * * * *');
+    // one document at a time: parsing is CPU/memory heavy on the single small API box
+    await boss.work<{ documentId: string; tempPath: string; kind: string }>(
+      QUEUES.knowledge,
+      { localConcurrency: 1 },
+      async (jobs) => {
+        for (const job of jobs) await h.knowledge(job.data.documentId, job.data.tempPath, job.data.kind);
+      },
+    );
   }
   logger.info({ workers: withWorkers }, 'queue started');
 }
@@ -100,4 +111,13 @@ export async function enqueueSummarize(conversationId: string) {
   }
   if (handlers)
     await handlers.summarize(conversationId).catch((err) => logger.warn({ err }, 'inline summarize failed'));
+}
+
+/** Queue a knowledge document for parsing (inline without a queue, e.g. in tests). */
+export async function enqueueKnowledge(documentId: string, tempPath: string, kind: string) {
+  if (boss) {
+    await boss.send(QUEUES.knowledge, { documentId, tempPath, kind }, { singletonKey: documentId });
+    return;
+  }
+  if (handlers) await handlers.knowledge(documentId, tempPath, kind);
 }

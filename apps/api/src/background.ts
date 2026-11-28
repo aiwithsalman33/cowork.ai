@@ -6,6 +6,7 @@ import { ingestInbound, processInbound } from './services/pipeline.js';
 import { summarizeConversation } from './services/memory.js';
 import { markExpiredTrials, runDueSchedules } from './services/schedules.js';
 import { startPlanRefresh } from './services/plans.js';
+import { ingestDocument, type DocKind } from './services/knowledge.js';
 import { bootSessions, setInboundHandler, stopAllSessions } from './channels/baileys.js';
 
 let wired = false;
@@ -21,6 +22,7 @@ export function wireHandlers() {
       await runDueSchedules();
       await markExpiredTrials();
     },
+    knowledge: (documentId, tempPath, kind) => ingestDocument(documentId, tempPath, kind as DocKind),
   });
   setInboundHandler(async (channelId, msg) => {
     const channel = await prisma.channel.findUnique({ where: { id: channelId } });

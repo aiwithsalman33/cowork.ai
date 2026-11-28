@@ -313,13 +313,13 @@ async function stopSession(channelId: string) {
   sessions.delete(channelId);
 }
 
-/** Log out from WhatsApp and wipe credentials. */
 /** Deletes a session folder and its one-time plaintext backup (from the M9 encryption upgrade). */
 export async function removeSessionFiles(dir: string) {
   await rm(dir, { recursive: true, force: true });
   await rm(`${dir}.plain-backup`, { recursive: true, force: true });
 }
 
+/** Log out from WhatsApp and wipe credentials. */
 export async function logoutSession(channelId: string, userId: string) {
   const s = sessions.get(channelId);
   if (s) {

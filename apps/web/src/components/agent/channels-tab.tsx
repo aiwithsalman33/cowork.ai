@@ -240,7 +240,7 @@ function WhatsAppCard({ baileysEnabled, onQr }: { baileysEnabled: boolean; onQr:
                   </p>
                 </div>
               </div>
-              <div className="mt-3 flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+              <div className="mt-3 flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <p>
                   <strong>Unofficial method.</strong> It uses WhatsApp Web automation (Baileys), which is

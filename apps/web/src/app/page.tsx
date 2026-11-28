@@ -84,7 +84,7 @@ const industries = [
   {
     emoji: '🍛',
     name: 'Restaurant & Cloud Kitchen',
-    tint: 'from-green-50 to-white border-green-200 dark:from-green-950/40 dark:to-card dark:border-green-900/50',
+    tint: 'from-green-50 to-white border-green-200',
     pains: ['Orders missed during rush hour', 'Same menu questions all day'],
     gains: ['Takes orders on WhatsApp 24/7', 'Menu & prices from your sheet'],
     chat: [
@@ -97,7 +97,7 @@ const industries = [
   {
     emoji: '💇',
     name: 'Salon & Spa',
-    tint: 'from-pink-50 to-white border-pink-200 dark:from-pink-950/40 dark:to-card dark:border-pink-900/50',
+    tint: 'from-pink-50 to-white border-pink-200',
     pains: ['Calls while you’re with a client', 'Double bookings'],
     gains: ['Books slots in Google Calendar', 'Reminds clients automatically'],
     chat: [
@@ -110,7 +110,7 @@ const industries = [
   {
     emoji: '🩺',
     name: 'Clinic & Diagnostics',
-    tint: 'from-sky-50 to-white border-sky-200 dark:from-sky-950/40 dark:to-card dark:border-sky-900/50',
+    tint: 'from-sky-50 to-white border-sky-200',
     pains: ['Reception lines always busy', 'Repeated timing & fee questions'],
     gains: ['Books consultations 24/7', 'Shares doctor timings & fees'],
     chat: [
@@ -123,7 +123,7 @@ const industries = [
   {
     emoji: '🏠',
     name: 'Real Estate',
-    tint: 'from-green-50 to-white border-green-200 dark:from-green-950/40 dark:to-card dark:border-green-900/50',
+    tint: 'from-green-50 to-white border-green-200',
     pains: ['Leads enquire and vanish', 'Site visits planned on paper'],
     gains: ['Qualifies budget & location', 'Books site visits, logs leads'],
     chat: [
@@ -136,7 +136,7 @@ const industries = [
   {
     emoji: '🎓',
     name: 'Coaching & Tuition',
-    tint: 'from-violet-50 to-white border-violet-200 dark:from-violet-950/40 dark:to-card dark:border-violet-900/50',
+    tint: 'from-violet-50 to-white border-violet-200',
     pains: ['Parents asking fees again and again', 'Demo classes not followed up'],
     gains: ['Shares batches & fees instantly', 'Books free demo classes'],
     chat: [
@@ -149,7 +149,7 @@ const industries = [
   {
     emoji: '🛍️',
     name: 'Retail & E-commerce',
-    tint: 'from-emerald-50 to-white border-emerald-200 dark:from-emerald-950/40 dark:to-card dark:border-emerald-900/50',
+    tint: 'from-emerald-50 to-white border-emerald-200',
     pains: ['“Is this in stock?” all day', 'COD and delivery questions'],
     gains: ['Live stock from Google Sheets', 'Captures orders as leads'],
     chat: [
@@ -281,7 +281,7 @@ export default function Home() {
             sub="Every busy business owner knows these. Here’s what changes."
           />
           <div className="mt-12 grid gap-5 md:grid-cols-2">
-            <div className="rounded-2xl border border-red-200 bg-red-50/70 p-7 dark:border-red-900/50 dark:bg-red-950/20">
+            <div className="rounded-2xl border border-red-200 bg-red-50/70 p-7">
               <p className="text-xs font-bold uppercase tracking-wider text-red-600">Without {BRAND.name}</p>
               <ul className="mt-5 space-y-4">
                 {without.map((t) => (
@@ -291,10 +291,8 @@ export default function Home() {
                 ))}
               </ul>
             </div>
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-7 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                With {BRAND.name}
-              </p>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-7">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">With {BRAND.name}</p>
               <ul className="mt-5 space-y-4">
                 {withUs.map((t) => (
                   <li key={t} className="flex gap-3 text-[15px]">
@@ -422,11 +420,11 @@ export default function Home() {
       </section>
 
       {/* ───────── Made in India ───────── */}
-      <section className="border-y border-green-200/70 bg-green-50/60 py-20 dark:border-green-900/40 dark:bg-green-950/10">
+      <section className="border-y border-green-200/70 bg-green-50/60 py-20">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <SectionTitle
             pill={
-              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-green-300 bg-card px-4 py-1 text-sm font-semibold text-green-800 dark:border-green-800 dark:text-green-300">
+              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-green-300 bg-card px-4 py-1 text-sm font-semibold text-green-800">
                 <Flag className="h-3.5 w-3.5" /> Built in India · for Indian businesses
               </span>
             }
@@ -450,10 +448,7 @@ export default function Home() {
                 text: 'Keys encrypted with AES-256. Google connected through your own OAuth app. Disconnect anytime.',
               },
             ].map(({ icon: Icon, title, text }) => (
-              <div
-                key={title}
-                className="rounded-2xl border border-green-200 bg-card p-6 text-center dark:border-green-900/50"
-              >
+              <div key={title} className="rounded-2xl border border-green-200 bg-card p-6 text-center">
                 <Icon className="mx-auto h-7 w-7 text-primary" />
                 <h3 className="mt-3 font-semibold">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
@@ -557,7 +552,7 @@ export default function Home() {
       </section>
 
       {/* ───────── CTA band ───────── */}
-      <section className="bg-primary px-4 py-20 text-center text-primary-foreground dark:bg-[#0b2a17] dark:text-white">
+      <section className="bg-primary px-4 py-20 text-center text-primary-foreground">
         <h2 className="mx-auto max-w-3xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
           Your competitors already reply in seconds.
         </h2>
@@ -566,7 +561,7 @@ export default function Home() {
         </p>
         <Button
           size="lg"
-          className="mt-9 h-13 rounded-xl bg-white px-8 text-base text-primary hover:bg-white/90 dark:text-[#0b2a17]"
+          className="mt-9 h-13 rounded-xl bg-white px-8 text-base text-primary hover:bg-white/90"
           asChild
         >
           <Link href="/signup">

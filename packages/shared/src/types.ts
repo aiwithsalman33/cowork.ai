@@ -21,6 +21,8 @@ export interface MeDTO {
   currentPeriodEnd: string | null;
   impersonatedBy: { id: string; email: string } | null;
   createdAt: string;
+  /** v2 feature flags (flows, knowledge_docs, product_sheets) */
+  features: { flows: boolean; knowledge_docs: boolean; product_sheets: boolean };
 }
 
 export interface ChannelDTO {

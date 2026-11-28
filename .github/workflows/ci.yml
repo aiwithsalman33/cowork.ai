@@ -8,7 +8,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # main deploys; fix/** branches get the same checks before a PR exists (deploy jobs stay main-only)
+    branches: [main, 'fix/**']
   pull_request:
   workflow_dispatch:
 
@@ -44,7 +45,17 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - name: Tests with coverage
-        run: npm run test:coverage -w @cowork/api
+        run: |
+          set -o pipefail
+          npm run test:coverage -w @cowork/api 2>&1 | tee /tmp/test.log
+      - name: Show the failure as annotations
+        if: failure()
+        run: |
+          # annotations are visible without signing in, unlike raw logs
+          grep -E "FAIL|Error|error|×|expected|threshold|Tests " /tmp/test.log | head -40 | while IFS= read -r line; do
+            echo "::error title=test::${line}"
+          done
+          tail -25 /tmp/test.log | while IFS= read -r line; do echo "::notice title=test tail::${line}"; done
       - name: Coverage summary
         if: always()
         run: |
@@ -89,10 +100,19 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - name: Start the stack
-        run: docker compose up -d --build --wait
+        run: |
+          set -o pipefail
+          docker compose up -d --build --wait 2>&1 | tee /tmp/stack.log
         env:
+          # the newer "bake" builder asks for extra file-read permission and stops; use the classic builder
+          COMPOSE_BAKE: 'false'
           ADMIN_EMAIL: admin@ci.local
           ADMIN_PASSWORD: ci-admin-password-123
+      - name: Show the stack failure as annotations
+        if: failure()
+        run: |
+          [ -f /tmp/stack.log ] && tail -30 /tmp/stack.log | while IFS= read -r line; do echo "::error title=stack::${line}"; done
+          docker compose logs app --tail 40 2>&1 | while IFS= read -r line; do echo "::notice title=app::${line}"; done
       - run: npm run test:smoke -w @cowork/web
       - name: App logs on failure
         if: failure()

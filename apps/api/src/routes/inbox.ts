@@ -82,7 +82,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     return {
       conversation: toConversationDTO(convo),
       summary: convo.summary,
-      contact: { profile: convo.contact.profile, summary: convo.contact.summary },
+      contact: { profile: convo.contact.profile, summary: convo.contact.summary, tags: convo.contact.tags },
       messages: dto,
     };
   });
@@ -203,8 +203,18 @@ export async function inboxRoutes(app: FastifyInstance) {
   });
 
   app.get('/leads', async (req) => {
-    const leads = await req.db.lead.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
-    return { leads };
+    const leads = await req.db.lead.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { contact: { select: { tags: true, channelType: true } } },
+    });
+    return {
+      leads: leads.map(({ contact, ...l }) => ({
+        ...l,
+        tags: contact?.tags ?? [],
+        source: contact?.channelType ?? null,
+      })),
+    };
   });
 
   /** All leads as CSV (spreadsheet-safe: cells starting with = + - @ are prefixed with '). */

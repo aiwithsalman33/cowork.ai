@@ -1,5 +1,7 @@
 /**
- * Pure flow engine: no I/O. The API persists the returned state and performs the actions;
+ * Pure flow engine: no I/O. Fallback handling follows wacrm's policy model
+ * (Adapted from wacrm (MIT, © 2026 Arnas Donauskas): src/lib/flows/engine.ts, fallback.ts):
+ * reprompt up to N times, then an exhaust action. The API persists the returned state and performs the actions;
  * the builder's test simulator runs the same code in the browser.
  */
 import {
@@ -15,6 +17,7 @@ import {
   type TriggerConfig,
   type TriggerType,
 } from './flows.js';
+import { decideFallback, resolveFallback, type FallbackConfig } from './flow-fallback.js';
 
 export type FlowAction =
   | { kind: 'text'; text: string }
@@ -26,7 +29,8 @@ export type FlowAction =
       rows: { id: string; title: string; description?: string }[];
     }
   | { kind: 'media'; mediaKind: 'image' | 'document' | 'video'; url: string; caption: string }
-  | { kind: 'save_lead'; name: string | null; phone: string | null; email: string | null; notes: string };
+  | { kind: 'save_lead'; name: string | null; phone: string | null; email: string | null; notes: string }
+  | { kind: 'tag'; mode: 'add' | 'remove'; tag: string };
 
 export interface RunState {
   nodeKey: string | null;
@@ -76,9 +80,11 @@ export function matchesTrigger(
     case 'MANUAL':
       return false;
     case 'KEYWORD': {
-      const t = norm(input.text);
-      return flow.triggerConfig.keywords.some((k) => {
-        const kw = norm(k);
+      const cs = !!flow.triggerConfig.caseSensitive;
+      const n = (x: string) => (cs ? x.trim().replace(/\s+/g, ' ') : norm(x));
+      const t = n(input.text);
+      return (flow.triggerConfig.keywords ?? []).some((k) => {
+        const kw = n(k);
         if (!kw) return false;
         if (flow.triggerConfig.match === 'contains')
           return new RegExp(`(^|\\W)${escapeRe(kw)}(\\W|$)`).test(t);
@@ -108,10 +114,30 @@ export function interpolate(template: string, vars: Record<string, string>): str
     .slice(0, 4000);
 }
 
-export function validateAnswer(kind: NodeConfig<'ask_question'>['validation'], raw: string): string | null {
+/** True when `pattern` compiles and is short enough to be safe to run on a 500-char answer. */
+export function safeRegex(pattern: string | undefined): RegExp | null {
+  if (!pattern || pattern.length > FLOW_LIMITS.regex) return null;
+  // reject nested quantifiers like (a+)+ that can backtrack badly
+  if (/\([^)]*[+*][^)]*\)[+*{]/.test(pattern)) return null;
+  try {
+    return new RegExp(pattern, 'i');
+  } catch {
+    return null;
+  }
+}
+
+export function validateAnswer(
+  kind: NodeConfig<'ask_question'>['validation'],
+  raw: string,
+  regex?: string,
+): string | null {
   const v = raw.trim().slice(0, FLOW_LIMITS.varValue);
   if (!v) return null;
   switch (kind) {
+    case 'regex': {
+      const re = safeRegex(regex);
+      return re && re.test(v) ? v : null;
+    }
     case 'number':
       return /^-?\d+([.,]\d+)?$/.test(v.replace(/[\s,](?=\d{3}\b)/g, '')) ? v : null;
     case 'email':
@@ -129,9 +155,26 @@ export function validateAnswer(kind: NodeConfig<'ask_question'>['validation'], r
   }
 }
 
+/** Reserved run variables the engine maintains (contact info, tags, the last reply). */
+export const RESERVED_VARS = { lastReply: 'last_reply', tags: 'contact_tags' } as const;
+
+function subjectValue(r: NodeConfig<'condition'>['rules'][number], vars: Record<string, string>): string {
+  switch (r.subject ?? 'var') {
+    case 'last_reply':
+      return vars[RESERVED_VARS.lastReply] ?? '';
+    case 'contact':
+      return vars[r.variable === 'phone' ? 'phone' : 'name'] ?? '';
+    case 'tag': {
+      const tags = (vars[RESERVED_VARS.tags] ?? '').split(',').map(norm).filter(Boolean);
+      return tags.includes(norm(r.variable)) ? norm(r.variable) : '';
+    }
+    default:
+      return vars[r.variable] ?? '';
+  }
+}
+
 function evalRule(r: NodeConfig<'condition'>['rules'][number], vars: Record<string, string>): boolean {
-  const val = vars[r.variable];
-  const a = norm(val ?? '');
+  const a = norm(subjectValue(r, vars));
   const b = norm(r.value);
   switch (r.op) {
     case 'exists':
@@ -139,7 +182,7 @@ function evalRule(r: NodeConfig<'condition'>['rules'][number], vars: Record<stri
     case 'not_exists':
       return !a;
     case 'equals':
-      return a === b;
+      return r.subject === 'tag' ? !!a : a === b;
     case 'not_equals':
       return a !== b;
     case 'contains':
@@ -209,7 +252,9 @@ export function step(
   graph: FlowGraph,
   prev: RunState,
   input: Inbound | null,
-  opts: { fallback: FallbackPolicy; now?: Date } = { fallback: 'reprompt' },
+  opts: { fallback: FallbackPolicy; fallbackConfig?: Partial<FallbackConfig>; now?: Date } = {
+    fallback: 'reprompt',
+  },
 ): StepResult {
   const now = opts.now ?? new Date();
   const state: RunState = { ...prev, vars: { ...prev.vars } };
@@ -233,6 +278,7 @@ export function step(
   // 1) consume the answer
   if (state.waiting) {
     if (!input) return done('ACTIVE');
+    state.vars[RESERVED_VARS.lastReply] = input.text.trim().slice(0, FLOW_LIMITS.varValue);
     let target: string | null | undefined;
     if (cur.type === 'send_buttons' || cur.type === 'send_list') {
       const c = cur.config as NodeConfig<'send_buttons'> & NodeConfig<'send_list'>;
@@ -244,7 +290,7 @@ export function step(
       }
     } else if (cur.type === 'ask_question') {
       const c = cur.config as NodeConfig<'ask_question'>;
-      const v = validateAnswer(c.validation, input.text);
+      const v = validateAnswer(c.validation, input.text, c.regex);
       if (v !== null) {
         state.vars[c.saveAs] = v;
         target = c.next;
@@ -252,13 +298,27 @@ export function step(
     }
     if (target === undefined) {
       // not understood
-      if (opts.fallback === 'ignore') return done('ACTIVE', { unmatched: true });
-      if (opts.fallback === 'ai_agent')
-        return done('AI_HANDOFF', { toAi: true, endReason: 'fallback_ai', unmatched: true });
-      if (opts.fallback === 'human_handoff')
-        return done('HANDED_OFF', { handoff: true, endReason: 'fallback_human', unmatched: true });
-      if (state.repromptCount >= FLOW_LIMITS.repromptMax)
-        return done('AI_HANDOFF', { toAi: true, endReason: 'too_many_reprompts', unmatched: true });
+      const cfg = resolveFallback(opts.fallback, opts.fallbackConfig);
+      const decision = decideFallback(cfg, state.repromptCount + 1);
+      const exhausted = opts.fallback === 'reprompt';
+      switch (decision.type) {
+        case 'ignore':
+          return done('ACTIVE', { unmatched: true });
+        case 'ai_agent':
+          return done('AI_HANDOFF', {
+            toAi: true,
+            endReason: exhausted ? 'too_many_reprompts' : 'fallback_ai',
+            unmatched: true,
+          });
+        case 'human_handoff':
+          return done('HANDED_OFF', {
+            handoff: true,
+            endReason: exhausted ? 'too_many_reprompts' : 'fallback_human',
+            unmatched: true,
+          });
+        case 'end':
+          return done('COMPLETED', { endReason: 'too_many_reprompts', unmatched: true });
+      }
       state.repromptCount++;
       if (cur.type === 'ask_question')
         actions.push({ kind: 'text', text: (cur.config as NodeConfig<'ask_question'>).retryText });
@@ -335,6 +395,23 @@ export function step(
         nextKey = lc.next;
         break;
       }
+      case 'tag_contact': {
+        const tc = cur.config as NodeConfig<'tag_contact'>;
+        const tag = tc.tag.trim().slice(0, FLOW_LIMITS.tag);
+        const tags = new Set(
+          (state.vars[RESERVED_VARS.tags] ?? '')
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean),
+        );
+        if (tc.mode === 'remove') {
+          for (const t of [...tags]) if (norm(t) === norm(tag)) tags.delete(t);
+        } else tags.add(tag);
+        state.vars[RESERVED_VARS.tags] = [...tags].join(',').slice(0, FLOW_LIMITS.varValue);
+        actions.push({ kind: 'tag', mode: tc.mode, tag });
+        nextKey = tc.next;
+        break;
+      }
       case 'ai_agent':
         return done('AI_HANDOFF', { toAi: true, endReason: 'ai_agent_node' });
       case 'human_handoff': {
@@ -409,6 +486,38 @@ export function validateFlow(graph: FlowGraph): FlowIssue[] {
       if (new Set(ids).size !== ids.length)
         issues.push({ level: 'error', nodeKey: n.key, message: 'Duplicate option ids' });
     }
+  }
+
+  // per-node rules (Adapted from wacrm (MIT, © 2026 Arnas Donauskas): src/lib/flows/validate.ts)
+  const AUTO = new Set(['send_message', 'send_media', 'set_variable', 'save_lead', 'tag_contact', 'wait']);
+  for (const n of graph.nodes) {
+    const c = n.config as Record<string, unknown>;
+    if (AUTO.has(n.type) && !c.next)
+      issues.push({
+        level: 'warning',
+        nodeKey: n.key,
+        message: 'Not connected: the flow ends after this step',
+      });
+    if (n.type === 'ask_question' && c.validation === 'regex' && !safeRegex(c.regex as string | undefined))
+      issues.push({
+        level: 'error',
+        nodeKey: n.key,
+        message: 'The pattern is missing, invalid or too complex',
+      });
+    if (n.type === 'condition')
+      for (const [i, r] of (
+        c.rules as { subject?: string; variable?: string; op: string; value?: string }[]
+      ).entries()) {
+        const subject = r.subject ?? 'var';
+        if ((subject === 'var' || subject === 'tag') && !r.variable?.trim())
+          issues.push({
+            level: 'error',
+            nodeKey: n.key,
+            message: `Rule ${i + 1}: choose a ${subject === 'tag' ? 'tag' : 'variable'}`,
+          });
+        if (!['exists', 'not_exists'].includes(r.op) && subject !== 'tag' && !r.value?.trim())
+          issues.push({ level: 'warning', nodeKey: n.key, message: `Rule ${i + 1}: the value is empty` });
+      }
   }
 
   // unique question keys
@@ -488,4 +597,19 @@ export function validateFlow(graph: FlowGraph): FlowIssue[] {
     seenMsg.add(id);
     return true;
   });
+}
+
+/** Flow-level checks on top of the graph (Adapted from wacrm validateFlowForActivation). */
+export function validateFlowForActivation(
+  meta: { name: string; triggerType: TriggerType; triggerConfig: TriggerConfig },
+  graph: FlowGraph,
+): FlowIssue[] {
+  const issues: FlowIssue[] = [];
+  if (!meta.name.trim()) issues.push({ level: 'error', message: 'Give the flow a name' });
+  if (meta.triggerType === 'KEYWORD') {
+    const kws = meta.triggerConfig.keywords ?? [];
+    if (!kws.some((k) => k.trim()))
+      issues.push({ level: 'error', message: 'Add at least one keyword, or choose another trigger' });
+  }
+  return [...issues, ...validateFlow(graph)];
 }

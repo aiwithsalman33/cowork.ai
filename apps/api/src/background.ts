@@ -6,9 +6,16 @@ import { ingestInbound, processInbound } from './services/pipeline.js';
 import { summarizeConversation } from './services/memory.js';
 import { markExpiredTrials } from './services/trials.js';
 import { startPlanRefresh } from './services/plans.js';
-import { ingestDocument, type DocKind } from './services/knowledge.js';
+import {
+  dueSheetDocuments,
+  ingestDocument,
+  ingestProductFile,
+  syncSheetDocument,
+  type IngestKind,
+} from './services/knowledge.js';
+import type { TabularKind } from './services/tabular.js';
 import { dueProductSources, syncProductSource } from './services/products.js';
-import { enqueueProductSync } from './queue/index.js';
+import { enqueueKnowledge, enqueueProductSync } from './queue/index.js';
 import { tickFlows } from './services/flows.js';
 import { setWebhook } from './channels/telegram.js';
 import { telegramToken } from './channels/index.js';
@@ -27,10 +34,17 @@ export function wireHandlers() {
     tick: async () => {
       await markExpiredTrials();
       for (const id of await dueProductSources()) await enqueueProductSync(id);
+      for (const id of await dueSheetDocuments()) await enqueueKnowledge(id, '', 'sync-sheet');
       await tickFlows();
     },
     products: syncProductSource,
-    knowledge: (documentId, tempPath, kind) => ingestDocument(documentId, tempPath, kind as DocKind),
+    // knowledge-ingest jobs: "<doc kind>" (document / sheet as information), "product:<csv|xlsx>"
+    // (products from a file) and "sync-sheet" (linked sheet used as information)
+    knowledge: (id, tempPath, kind) => {
+      if (kind === 'sync-sheet') return syncSheetDocument(id);
+      if (kind.startsWith('product:')) return ingestProductFile(id, tempPath, kind.slice(8) as TabularKind);
+      return ingestDocument(id, tempPath, kind as IngestKind);
+    },
   });
   setInboundHandler(async (channelId, msg) => {
     const channel = await prisma.channel.findUnique({ where: { id: channelId } });

@@ -24,6 +24,9 @@ const APP = [
   '/docs',
 ];
 const ADMIN = ['/admin', '/admin/users', '/admin/plans', '/admin/flags'];
+/** V3_ONLY=/dashboard,/leads limits the run to those pages (while iterating) */
+const ONLY = process.env.V3_ONLY ? process.env.V3_ONLY.split(',') : null;
+const pick = (list: string[]) => (ONLY ? list.filter((p) => ONLY.includes(p)) : list);
 
 const file = (p: string) => p.replace(/^\//, '').replace(/\//g, '-') || 'landing';
 
@@ -33,7 +36,21 @@ async function shoot(page: Page, paths: string[], size: string) {
     if (res && res.status() === 404) continue;
     await page.waitForLoadState('networkidle').catch(() => null);
     await page.waitForTimeout(600);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (over > 1) console.log(`OVERFLOW ${p} @${size}: ${over}px`);
     await page.screenshot({ path: `${dir}/${file(p)}-${size}.png`, fullPage: true });
+    if (p === '/conversations') {
+      const first = page.getByRole('main').locator('ul li button').first();
+      if (await first.count()) {
+        await first.click();
+        await page
+          .getByLabel('Message', { exact: true })
+          .waitFor({ timeout: 30_000 })
+          .catch(() => null);
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: `${dir}/conversations-chat-${size}.png` });
+      }
+    }
   }
 }
 
@@ -49,9 +66,10 @@ test('v3 page screenshots @smoke @v3shots', async ({ page, context }, info) => {
   test.skip(!dir, 'set V3_SHOTS');
   test.setTimeout(240_000);
   const size = info.project.name === 'smoke-phone' ? '375' : '1280';
-  await shoot(page, PUBLIC, size);
+  await shoot(page, pick(PUBLIC), size);
   await signIn(page, 'demo@cowork.test', 'demo-pass-123');
-  await shoot(page, APP, size);
+  await shoot(page, pick(APP), size);
+  if (ONLY && !ONLY.includes('/flow-editor') && !ONLY.some((p) => p.startsWith('/admin'))) return;
   // the flow editor of the first demo flow
   await page.goto('/flows');
   const link = page.locator('a[href^="/flows/"]').first();
@@ -65,6 +83,6 @@ test('v3 page screenshots @smoke @v3shots', async ({ page, context }, info) => {
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     await context.clearCookies();
     await signIn(page, process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
-    await shoot(page, ADMIN, size);
+    await shoot(page, pick(ADMIN), size);
   }
 });

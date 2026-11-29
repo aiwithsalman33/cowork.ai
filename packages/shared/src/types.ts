@@ -96,6 +96,12 @@ export interface ConversationDTO {
   lastMessage: string | null;
   lastMessageAt: string;
   messageCount: number;
+  /** inbox list only: the newest message came from the customer */
+  needsReply?: boolean;
+  /** inbox list only: a flow is running in this chat */
+  flowActive?: boolean;
+  /** contact tags (Tag contact node) */
+  tags?: string[];
 }
 
 export interface MessageDTO {
@@ -130,7 +136,24 @@ export interface DashboardDTO {
     userMessages: number;
     botReplies: number;
   };
-  checklist: { customized: boolean; aiKey: boolean; channel: boolean; testMessage: boolean };
+  checklist: {
+    customized: boolean;
+    aiKey: boolean;
+    channel: boolean;
+    testMessage: boolean;
+    knowledge: boolean;
+    flow: boolean;
+  };
+  /** last 30 days, oldest first (UTC days) */
+  series: {
+    date: string;
+    messagesIn: number;
+    messagesOut: number;
+    conversations: number;
+    aiReplies: number;
+    leads: number;
+    flowRuns: number;
+  }[];
   recentConversations: ConversationDTO[];
   activeSkills: { slug: string; name: string; icon: string }[];
   channels: ChannelDTO[];

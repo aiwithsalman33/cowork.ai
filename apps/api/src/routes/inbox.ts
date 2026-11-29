@@ -49,8 +49,28 @@ export async function inboxRoutes(app: FastifyInstance) {
       take: 40,
       ...(q.cursor ? { skip: 1, cursor: { id: q.cursor } } : {}),
     });
+    const ids = rows.map((r) => r.id);
+    const [lastMsgs, runs] = await Promise.all([
+      req.db.message.findMany({
+        where: { conversationId: { in: ids } },
+        orderBy: { createdAt: 'desc' },
+        distinct: ['conversationId'],
+        select: { conversationId: true, direction: true },
+      }),
+      req.db.flowRun.findMany({
+        where: { conversationId: { in: ids }, status: 'ACTIVE' },
+        select: { conversationId: true },
+      }),
+    ]);
+    const lastDir = new Map(lastMsgs.map((m) => [m.conversationId, m.direction]));
+    const flowing = new Set(runs.map((r) => r.conversationId));
     return {
-      conversations: rows.map(toConversationDTO),
+      conversations: rows.map((r) => ({
+        ...toConversationDTO(r),
+        needsReply: lastDir.get(r.id) === 'IN',
+        flowActive: flowing.has(r.id),
+        tags: r.contact.tags,
+      })),
       nextCursor: rows.length === 40 ? rows[rows.length - 1]!.id : null,
     };
   });
@@ -82,7 +102,17 @@ export async function inboxRoutes(app: FastifyInstance) {
     return {
       conversation: toConversationDTO(convo),
       summary: convo.summary,
-      contact: { profile: convo.contact.profile, summary: convo.contact.summary, tags: convo.contact.tags },
+      contact: {
+        profile: convo.contact.profile,
+        summary: convo.contact.summary,
+        tags: convo.contact.tags,
+        firstSeenAt: convo.contact.firstSeenAt.toISOString(),
+        lead: await req.db.lead.findFirst({
+          where: { contactId: convo.contactId },
+          orderBy: { createdAt: 'desc' },
+          select: { name: true, phone: true, email: true, interest: true, notes: true, createdAt: true },
+        }),
+      },
       messages: dto,
     };
   });

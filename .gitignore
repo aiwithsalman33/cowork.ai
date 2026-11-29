@@ -15,3 +15,7 @@ apps/web/playwright-report/
 *.tsbuildinfo
 .env.production
 evals/results.json
+.cj
+.dev.log
+.api.log
+.build.log

@@ -16,6 +16,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "seed": "tsx --env-file-if-exists=../../.env src/db/seed.ts",
+    "seed:demo": "tsx --env-file-if-exists=../../.env src/db/seed-demo.ts",
     "prompts:export": "tsx src/llm/prompts/export.ts"
   },
   "dependencies": {

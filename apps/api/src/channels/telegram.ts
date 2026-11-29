@@ -19,12 +19,12 @@ export function getMe(token: string) {
   return call<{ id: number; username: string; first_name: string }>(token, 'getMe');
 }
 
-export function setWebhook(token: string, url: string, secretToken: string) {
+export function setWebhook(token: string, url: string, secretToken: string, dropPending = true) {
   return call<boolean>(token, 'setWebhook', {
     url,
     secret_token: secretToken,
-    allowed_updates: ['message'],
-    drop_pending_updates: true,
+    allowed_updates: ['message', 'callback_query'],
+    drop_pending_updates: dropPending,
   });
 }
 
@@ -43,6 +43,47 @@ export async function sendMessage(token: string, chatId: string, text: string): 
   return lastId;
 }
 
+/** Message with an inline keyboard; each button's callback_data is its id (max 64 bytes). */
+export async function sendKeyboard(
+  token: string,
+  chatId: string,
+  text: string,
+  rows: { text: string; data: string }[][],
+): Promise<string> {
+  const r = await call<{ message_id: number }>(token, 'sendMessage', {
+    chat_id: chatId,
+    text: text.slice(0, 4000),
+    reply_markup: {
+      inline_keyboard: rows.map((row) =>
+        row.map((b) => ({ text: b.text, callback_data: b.data.slice(0, 64) })),
+      ),
+    },
+  });
+  return String(r.message_id);
+}
+
+export async function sendMedia(
+  token: string,
+  chatId: string,
+  kind: 'image' | 'document' | 'video',
+  url: string,
+  caption: string,
+): Promise<string> {
+  const method = kind === 'image' ? 'sendPhoto' : kind === 'video' ? 'sendVideo' : 'sendDocument';
+  const field = kind === 'image' ? 'photo' : kind;
+  const r = await call<{ message_id: number }>(token, method, {
+    chat_id: chatId,
+    [field]: url,
+    ...(caption ? { caption: caption.slice(0, 1000) } : {}),
+  });
+  return String(r.message_id);
+}
+
+/** Stops the button's loading spinner. Never throws. */
+export async function answerCallback(token: string, callbackId: string) {
+  await call(token, 'answerCallbackQuery', { callback_query_id: callbackId }).catch(() => null);
+}
+
 export function sendTyping(token: string, chatId: string) {
   return call<boolean>(token, 'sendChatAction', { chat_id: chatId, action: 'typing' });
 }
@@ -58,6 +99,16 @@ export interface TelegramUpdate {
     from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
     contact?: { phone_number: string; user_id?: number; first_name?: string };
   };
+  callback_query?: {
+    id: string;
+    data?: string;
+    from: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
+    message?: {
+      message_id: number;
+      chat: { id: number; type: string };
+      reply_markup?: { inline_keyboard?: { text: string; callback_data?: string }[][] };
+    };
+  };
 }
 
 export interface NormalizedInbound {
@@ -67,9 +118,27 @@ export interface NormalizedInbound {
   text: string;
   name: string | null;
   phone: string | null;
+  /** id of the tapped button / list row (flows) */
+  replyId?: string | null;
 }
 
 export function normalizeUpdate(u: TelegramUpdate): NormalizedInbound | null {
+  const cb = u.callback_query;
+  if (cb) {
+    if (!cb.data || !cb.message || cb.message.chat.type !== 'private' || cb.from.is_bot) return null;
+    const title =
+      cb.message.reply_markup?.inline_keyboard?.flat().find((b) => b.callback_data === cb.data)?.text ??
+      cb.data;
+    return {
+      externalChatId: String(cb.message.chat.id),
+      externalMessageId: `cb:${cb.id}`,
+      dedupeId: `cb:${cb.id}`,
+      text: title.slice(0, 200),
+      name: [cb.from.first_name, cb.from.last_name].filter(Boolean).join(' ') || cb.from.username || null,
+      phone: null,
+      replyId: cb.data.slice(0, 64),
+    };
+  }
   const m = u.message;
   if (!m || m.chat.type !== 'private' || m.from?.is_bot) return null;
   const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || m.from?.username || null;

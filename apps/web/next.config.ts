@@ -36,7 +36,8 @@ const config: NextConfig = {
   // Small servers (1 vCPU): type-checking runs in CI / `npm run typecheck`, not inside the
   // production build, and the build uses a single worker to keep memory low.
   typescript: { ignoreBuildErrors: process.env.LOW_MEMORY_BUILD === '1' },
-  experimental: { cpus: 1, workerThreads: false },
+  // knowledge uploads are up to 10 MB plus multipart overhead
+  experimental: { cpus: 1, workerThreads: false, proxyClientMaxBodySize: '11mb' },
   async rewrites() {
     // Browser → web origin → api. Keeps auth cookies first-party (same origin).
     return [{ source: '/api/:path*', destination: `${API}/api/:path*` }];

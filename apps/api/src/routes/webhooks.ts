@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../db/client.js';
 import { safeEqual } from '../lib/crypto.js';
 import { parse } from '../lib/validate.js';
-import { normalizeUpdate, type TelegramUpdate } from '../channels/telegram.js';
+import { answerCallback, normalizeUpdate, type TelegramUpdate } from '../channels/telegram.js';
+import { telegramToken } from '../channels/index.js';
 import { parseFailures, parseWebhook, verifySignature } from '../channels/whatsapp-cloud.js';
 import { cloudConfig } from '../channels/index.js';
 import { ingestInbound, markUndelivered } from '../services/pipeline.js';
@@ -34,7 +35,10 @@ export async function webhookRoutes(app: FastifyInstance) {
     ) {
       return reply.code(401).send({ error: 'unauthorized' });
     }
-    const msg = normalizeUpdate(req.body as TelegramUpdate);
+    const update = req.body as TelegramUpdate;
+    if (update.callback_query?.id)
+      void answerCallback(telegramToken(channel), update.callback_query.id).catch(() => null);
+    const msg = normalizeUpdate(update);
     if (msg) await ingestInbound(channel, msg);
     return { ok: true };
   });

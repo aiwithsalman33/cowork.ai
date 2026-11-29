@@ -5,23 +5,37 @@ import { cn } from '@/lib/utils';
 
 export const Tabs = TabsPrimitive.Root;
 
-export function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
+type Variant = 'pill' | 'underline';
+const VariantCtx = React.createContext<Variant>('pill');
+
+export function TabsList({
+  className,
+  variant = 'pill',
+  ...props
+}: React.ComponentProps<typeof TabsPrimitive.List> & { variant?: Variant }) {
   return (
-    <TabsPrimitive.List
-      className={cn(
-        'inline-flex h-10 max-w-full items-center gap-1 overflow-x-auto rounded-xl border bg-card p-1 text-muted-foreground scrollbar-thin',
-        className,
-      )}
-      {...props}
-    />
+    <VariantCtx.Provider value={variant}>
+      <TabsPrimitive.List
+        className={cn(
+          'inline-flex max-w-full items-center overflow-x-auto text-muted-foreground scrollbar-thin',
+          variant === 'pill' ? 'h-10 gap-1 rounded-xl border bg-surface p-1' : 'h-11 w-full gap-5 border-b',
+          className,
+        )}
+        {...props}
+      />
+    </VariantCtx.Provider>
   );
 }
 
 export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+  const variant = React.useContext(VariantCtx);
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=active]:bg-primary-soft data-[state=active]:text-primary [&_svg]:size-4',
+        'inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 [&_svg]:size-4',
+        variant === 'pill'
+          ? 'rounded-lg px-3 py-1.5 hover:text-foreground data-[state=active]:bg-primary-soft data-[state=active]:text-primary'
+          : '-mb-px h-11 border-b-2 border-transparent px-0.5 hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground',
         className,
       )}
       {...props}

@@ -204,6 +204,41 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
                 onChange={(v) => setLimit('contactRepliesPerDay', Math.max(1, v ?? 1))}
               />
             </Field>
+            <Field label="Knowledge documents" htmlFor={p('knowledgeDocs')}>
+              <LimitInput
+                id={p('knowledgeDocs')}
+                unlimited={false}
+                value={form.limits.knowledgeDocs}
+                onChange={(v) => setLimit('knowledgeDocs', Math.max(0, v ?? 0))}
+              />
+            </Field>
+            <Field label="Knowledge characters (total)" htmlFor={p('knowledgeChars')}>
+              <LimitInput
+                id={p('knowledgeChars')}
+                unlimited={false}
+                value={form.limits.knowledgeChars}
+                onChange={(v) => setLimit('knowledgeChars', Math.max(0, v ?? 0))}
+              />
+            </Field>
+            <Field label="Product catalogues" htmlFor={p('productSources')}>
+              <LimitInput
+                id={p('productSources')}
+                unlimited={false}
+                value={form.limits.productSources}
+                onChange={(v) => setLimit('productSources', Math.max(0, v ?? 0))}
+              />
+            </Field>
+            <Field label="Product rows" htmlFor={p('productRows')}>
+              <LimitInput
+                id={p('productRows')}
+                unlimited={false}
+                value={form.limits.productRows}
+                onChange={(v) => setLimit('productRows', Math.max(0, v ?? 0))}
+              />
+            </Field>
+            <Field label="Flows" htmlFor={p('flows')}>
+              <LimitInput id={p('flows')} value={form.limits.flows} onChange={(v) => setLimit('flows', v)} />
+            </Field>
             <Field label="WhatsApp QR numbers" htmlFor={p('qr')}>
               <LimitInput
                 id={p('qr')}

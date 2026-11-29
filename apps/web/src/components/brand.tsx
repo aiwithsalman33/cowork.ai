@@ -25,8 +25,8 @@ export function Logo({
         <img src={`/${file}-light.png`} alt={BRAND.name} className={cn(h, 'w-auto')} />
       ) : (
         <>
-          <img src={`/${file}.png`} alt={BRAND.name} className={cn(h, 'w-auto dark:hidden')} />
-          <img src={`/${file}-light.png`} alt="" aria-hidden className={cn(h, 'hidden w-auto dark:block')} />
+          <img src={`/${file}.png`} alt={BRAND.name} className={cn(h, 'w-auto')} />
+          <img src={`/${file}-light.png`} alt="" aria-hidden className={cn(h, 'hidden w-auto')} />
         </>
       )}
     </Link>

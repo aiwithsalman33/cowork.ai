@@ -1,0 +1,31 @@
+# Prompt evals (audit M3). Manual only: Actions → Prompt evals → Run workflow.
+# Never runs on pull requests, so forks can never use the API key.
+name: Prompt evals
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    if: github.repository == 'aiwithsalman33/cowork.ai'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run evals
+        env:
+          OPENAI_API_KEY: ${{ secrets.EVAL_OPENAI_API_KEY }}
+          PROMPTFOO_DISABLE_TELEMETRY: '1'
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then echo "::error::Add the EVAL_OPENAI_API_KEY repository secret"; exit 1; fi
+          npx --yes promptfoo@0.126.0 eval -c evals/promptfooconfig.yaml --no-cache -o evals/results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results.json

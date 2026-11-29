@@ -48,7 +48,7 @@ function LoginForm() {
       )}
       {unverified && (
         <div className="mb-4 space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-          <p className="flex items-start gap-2 text-amber-800 dark:text-amber-300">
+          <p className="flex items-start gap-2 text-amber-800">
             <MailWarning className="mt-0.5 h-4 w-4 shrink-0" />
             Please verify your email first. We sent a link to {unverified}.
           </p>

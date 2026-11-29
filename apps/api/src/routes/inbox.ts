@@ -6,7 +6,6 @@ import {
   contactUpdateSchema,
   normalizePhone,
   paginationSchema,
-  scheduleSchema,
 } from '@cowork/shared';
 import { authenticate, user } from '../plugins/auth.js';
 import { parse } from '../lib/validate.js';
@@ -17,7 +16,7 @@ import { plan } from '../services/plans.js';
 
 const idParam = z.object({ id: z.string().min(1) });
 
-/** Conversations, appointments, leads, learning (memory), logs and schedules for the tenant. */
+/** Conversations, appointments, leads, learning (memory) and logs for the tenant. */
 export async function inboxRoutes(app: FastifyInstance) {
   app.addHook('preHandler', authenticate);
 
@@ -288,50 +287,5 @@ export async function inboxRoutes(app: FastifyInstance) {
       req.db.eventLog.count({ where }),
     ]);
     return { items, total, page: q.page, pageSize: 50 };
-  });
-
-  // ---------------- Schedules ----------------
-  app.get('/schedules', async (req) => {
-    const schedules = await req.db.schedule.findMany({
-      orderBy: { nextRunAt: 'asc' },
-      include: { channel: { select: { name: true, type: true } } },
-    });
-    return { schedules };
-  });
-
-  app.post('/schedules', async (req, reply) => {
-    const input = parse(scheduleSchema, req.body);
-    const channel = await req.db.channel.findFirst({ where: { id: input.channelId } });
-    if (!channel) throw badRequest('Choose one of your channels');
-    if (input.runAt.getTime() < Date.now() - 60_000) throw badRequest('Pick a time in the future');
-    const count = await req.db.schedule.count();
-    if (count >= 50) throw badRequest('You can have up to 50 schedules');
-    const schedule = await req.db.schedule.create({
-      data: {
-        name: input.name,
-        channelId: input.channelId,
-        recipient: input.recipient,
-        message: input.message,
-        frequency: input.frequency,
-        nextRunAt: input.runAt,
-        enabled: input.enabled,
-      } as never,
-    });
-    return reply.code(201).send({ schedule });
-  });
-
-  app.patch('/schedules/:id', async (req) => {
-    const { id } = parse(idParam, req.params);
-    const { enabled } = parse(z.object({ enabled: z.boolean() }), req.body);
-    const res = await req.db.schedule.updateMany({ where: { id }, data: { enabled } });
-    if (!res.count) throw notFound('Schedule not found');
-    return { ok: true };
-  });
-
-  app.delete('/schedules/:id', async (req) => {
-    const { id } = parse(idParam, req.params);
-    const res = await req.db.schedule.deleteMany({ where: { id } });
-    if (!res.count) throw notFound('Schedule not found');
-    return { ok: true };
   });
 }

@@ -15,7 +15,6 @@ export const TENANT_MODELS = new Set<string>([
   'GoogleConnection',
   'AgentSheet',
   'IntegrationRequest',
-  'Schedule',
   'EventLog',
   'WhatsAppTemplate',
   'Payment',

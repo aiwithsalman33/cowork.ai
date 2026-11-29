@@ -154,18 +154,6 @@ export const whatsappCloudChannelSchema = z.object({
   displayPhone: z.string().trim().max(30).optional(),
 });
 
-// ---------- Schedules ----------
-export const scheduleSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  channelId: z.string().min(1),
-  recipient: z.string().trim().min(3).max(120),
-  message: z.string().trim().min(1).max(4000),
-  frequency: z.enum(['ONCE', 'DAILY', 'WEEKLY']),
-  runAt: z.coerce.date(),
-  enabled: z.boolean().default(true),
-});
-export type ScheduleInput = z.infer<typeof scheduleSchema>;
-
 // ---------- Appointments ----------
 export const appointmentUpdateSchema = z.object({
   status: z.enum(['CONFIRMED', 'CANCELLED', 'COMPLETED', 'NO_SHOW']),

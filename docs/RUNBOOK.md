@@ -142,3 +142,7 @@ Do a scratch restore at least once a month and after any change to the backup se
 | ---------- | ------------------------------------------------ | -------- | ----------------------------------------------------------------------------------- | --------------------- |
 | 2026-11-28 | local test dump (development stack, S3 stand-in) | 1 s      | OK: scratch DB created, row counts printed, WhatsApp archive decrypted with the key | Claude Code (Phase 1) |
 |            |                                                  |          |                                                                                     |                       |
+
+## Follow-up: drop the Schedule table (after 2027-01-31)
+
+v3 removed Schedules from the app; the `Schedule` table and `Frequency` enum were kept so the v3 release had no destructive migration. After 2027-01-31, take a backup, then add a migration with `DROP TABLE "Schedule"; DROP TYPE "Frequency";`, remove the model, enum and the `schedules` relations from `schema.prisma`, and deploy.

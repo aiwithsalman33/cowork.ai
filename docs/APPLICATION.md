@@ -31,7 +31,7 @@ WhatsApp Web (Baileys socket, outbound) ◄────────────�
 
 - **One container** runs migrations, then the API and the web server (`docker/start.mjs`). If either exits, the container restarts.
 - The browser only talks to the web origin. Next.js rewrites `/api/*` to the API, so auth cookies stay first-party.
-- **Background work** (same API process): pg-boss queues `inbound-message`, `summarize-conversation`, `minute-tick` (schedules); WhatsApp QR sockets; plan-settings refresh every 60 s.
+- **Background work** (same API process): pg-boss queues `inbound-message`, `summarize-conversation`, `minute-tick` (flow waits/timeouts, product auto-sync, trial expiry), `knowledge-ingest`, `product-sync`; WhatsApp QR sockets; plan-settings refresh every 60 s.
 - Must run as **a single API replica** (WhatsApp QR sessions are files on a volume and one socket per number).
 
 ### Tech stack
@@ -172,9 +172,9 @@ One-time payments; nothing renews automatically. Failed/abandoned → Payment FA
 
 Owner numbers (Agent Config) message the agent: `stats`, `info: …`, `product: …`, `faq: q | a`, `leads`, `appointments`, `pause`, `resume`, or plain language.
 
-### 3.9 Schedules
+### 3.9 Schedules (removed in v3)
 
-Scheduled messages (once / daily / weekly) per channel and recipient; the minute tick sends due ones (skipped if the plan is inactive).
+Scheduled messages were removed in v3. The `Schedule` table is kept until 2027-01-31 (see `docs/RUNBOOK.md`) and is no longer read or written. Use Flows for automated conversations.
 
 ### 3.10 Google integration
 
@@ -346,7 +346,7 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 | Channels  | `GET channels`, `POST channels/telegram`, `POST channels/whatsapp-qr`, `POST channels/whatsapp-cloud`, `GET channels/:id/qr`, `PATCH channels/:id` (aiEnabled), `POST channels/:id/reconnect`, `DELETE channels/:id` |
 | Templates | `GET channels/:id/templates`, `POST channels/:id/templates/sync`, `POST channels/:id/templates`, `PATCH channels/:id/templates/:tplId`                                                                               |
 | Inbox     | `GET conversations`, `GET conversations/:id/messages`, `POST conversations/:id/reply`, `POST conversations/:id/template`, `POST conversations/start`                                                                 |
-| Other     | `GET/PATCH appointments`, `GET leads`, `GET learning`, `DELETE learning/:id`, `GET logs`, `GET/POST/PATCH/DELETE schedules`                                                                                          |
+| Other     | `GET/PATCH appointments`, `GET leads`, `GET learning`, `DELETE learning/:id`, `GET logs`                                                                                                                             |
 | Google    | `GET/DELETE integrations/google`, `PUT …/credentials`, `POST …/connect`, `GET …/callback`, `PUT …/settings`, `GET/POST/DELETE sheets`, `GET sheets/:id/preview`                                                      |
 | Billing   | `GET billing`, `POST billing/checkout`, `GET billing/orders/:orderId`                                                                                                                                                |
 
@@ -362,12 +362,12 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 
 ## 7. Web app pages
 
-| Area   | Pages                                                                                                                                                                                                                            |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public | `/` landing (live pricing from `/api/public/plans`), `/terms`, `/refund-policy`, `/privacy`                                                                                                                                      |
-| Auth   | `/signup`, `/login`, `/forgot-password`, `/reset-password`                                                                                                                                                                       |
-| Tenant | `/dashboard`, `/conversations`, `/appointments`, `/schedules`, `/learning`, `/agent` (Skills, Skill Store, Google Sheets, API Keys, Personality), `/knowledge`, `/integrations` (Channels, Google), `/billing`, `/logs`, `/docs` |
-| Admin  | `/admin` overview, `/admin/users`, `/admin/users/:id`, `/admin/plans`, `/admin/contacts`, `/admin/requests`, `/admin/skills`, `/admin/flags`, `/admin/audit`                                                                     |
+| Area   | Pages                                                                                                                                                                                                                                  |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public | `/` landing (live pricing from `/api/public/plans`), `/terms`, `/refund-policy`, `/privacy`                                                                                                                                            |
+| Auth   | `/signup`, `/login`, `/forgot-password`, `/reset-password`                                                                                                                                                                             |
+| Tenant | `/dashboard`, `/conversations`, `/flows`, `/leads`, `/appointments`, `/learning`, `/agent` (Skills, Skill Store, Google Sheets, API Keys, Personality), `/knowledge`, `/integrations` (Channels, Google), `/billing`, `/logs`, `/docs` |
+| Admin  | `/admin` overview, `/admin/users`, `/admin/users/:id`, `/admin/plans`, `/admin/contacts`, `/admin/requests`, `/admin/skills`, `/admin/flags`, `/admin/audit`                                                                           |
 
 | Dev | `/dev/ui` component gallery (development builds only) |
 

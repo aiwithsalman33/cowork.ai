@@ -7,7 +7,6 @@ const APP_PREFIXES = [
   '/knowledge',
   '/learning',
   '/integrations',
-  '/schedules',
   '/logs',
   '/docs',
   '/billing',

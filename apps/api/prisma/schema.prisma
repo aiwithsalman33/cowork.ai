@@ -467,6 +467,7 @@ model IntegrationRequest {
   @@index([userId])
 }
 
+/// DEPRECATED: removed in v3, drop after 2027-01-31 (see docs/RUNBOOK.md)
 model Schedule {
   id        String    @id @default(cuid())
   userId    String

@@ -4,7 +4,7 @@ import { prisma } from './db/client.js';
 import { registerHandlers, startQueue, stopQueue } from './queue/index.js';
 import { ingestInbound, processInbound } from './services/pipeline.js';
 import { summarizeConversation } from './services/memory.js';
-import { markExpiredTrials, runDueSchedules } from './services/schedules.js';
+import { markExpiredTrials } from './services/trials.js';
 import { startPlanRefresh } from './services/plans.js';
 import { ingestDocument, type DocKind } from './services/knowledge.js';
 import { dueProductSources, syncProductSource } from './services/products.js';
@@ -25,7 +25,6 @@ export function wireHandlers() {
     inbound: processInbound,
     summarize: summarizeConversation,
     tick: async () => {
-      await runDueSchedules();
       await markExpiredTrials();
       for (const id of await dueProductSources()) await enqueueProductSync(id);
       await tickFlows();

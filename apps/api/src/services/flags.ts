@@ -1,14 +1,13 @@
 import { prisma } from '../db/client.js';
-import { isProd } from '../config.js';
 
-/** Flags for the v2 features. A missing row means OFF in production and ON elsewhere. */
+/** Kill switches for the v2 features: ON for everyone by default (v3), an admin can turn one off. */
 export const V2_FLAGS = {
-  flows: 'Flows: visual automations (keyword, button and schedule triggers)',
-  knowledge_docs: 'Knowledge documents: upload PDF/DOCX/TXT files the agent can search',
+  flows: 'Flows: chat flows with buttons, lists and questions on WhatsApp and Telegram',
+  knowledge_docs: 'Knowledge sources: documents, CSV/Excel files and Google Sheets the agent can search',
   product_sheets: 'Products sheet: sync a product catalogue from Google Sheets',
 } as const;
 export type V2Flag = keyof typeof V2_FLAGS;
-export const v2FlagDefault = () => !isProd;
+export const v2FlagDefault = () => true;
 
 /** Which v2 features are on for this user, for the web app. */
 export async function v2Features(userId: string): Promise<Record<V2Flag, boolean>> {

@@ -1,5 +1,16 @@
 import Link from 'next/link';
-import { BookOpen, Bot, KeyRound, MessageCircle, Phone, Plug, Sparkles } from 'lucide-react';
+import {
+  BookOpen,
+  Bot,
+  FileText,
+  KeyRound,
+  MessageCircle,
+  Package,
+  Phone,
+  Plug,
+  Sparkles,
+  Workflow,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/misc';
 
@@ -61,6 +72,36 @@ const sections = [
       'Agent Config → Google Sheets: add a sheet the agent reads (price list, stock, menu) and a sheet where it logs leads. Appointments go to Google Calendar automatically.',
     ],
     link: { href: '/integrations', label: 'Open Integrations' },
+  },
+  {
+    icon: Workflow,
+    title: 'Create your first flow',
+    body: [
+      'Flows → New flow → pick a template (Welcome menu, Lead capture, Appointment request, FAQ menu) or start blank.',
+      'Add steps from the left, drag from a button’s dot to the next step, and click a step to edit it. Press Test to try it in a chat preview.',
+      'Choose when it starts (keyword, first message, any message or manual), press Publish, then turn it on in the Flows list. Customers can type “menu” to restart, “stop” to leave or “human” to reach your team.',
+      'Flow messages don’t use your AI key or count toward AI replies.',
+    ],
+    link: { href: '/flows', label: 'Open Flows' },
+  },
+  {
+    icon: FileText,
+    title: 'Upload knowledge documents',
+    body: [
+      'Knowledge → Documents: drop in PDF, Word (.docx), TXT or Markdown files up to 10 MB. Scanned PDFs without selectable text can’t be read.',
+      'The agent searches them when customers ask questions. Use the Test tab to see which part of a document it would use. Turn a document off to stop using it.',
+    ],
+    link: { href: '/knowledge', label: 'Open Knowledge' },
+  },
+  {
+    icon: Package,
+    title: 'Connect your products sheet',
+    body: [
+      'Knowledge → Products → Add catalogue. Paste a Google Sheets link shared as “Anyone with the link”, or use a private sheet through your Google connection.',
+      'Check the preview, match the columns (name is required; price, stock, SKU and category help), then save. It syncs every 30 minutes, or press Sync now.',
+      'The agent quotes names and prices exactly as in the sheet and says “out of stock” when stock is 0.',
+    ],
+    link: { href: '/knowledge', label: 'Open Products' },
   },
   {
     icon: Phone,

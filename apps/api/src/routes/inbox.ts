@@ -78,6 +78,7 @@ export async function inboxRoutes(app: FastifyInstance) {
       error: m.direction === 'OUT' ? m.error : null,
       createdAt: m.createdAt.toISOString(),
       toolCalls: (m.toolCalls as { name: string; ok: boolean }[] | null) ?? null,
+      flow: !!m.flowRunId,
     }));
     return {
       conversation: toConversationDTO(convo),
@@ -205,6 +206,24 @@ export async function inboxRoutes(app: FastifyInstance) {
   app.get('/leads', async (req) => {
     const leads = await req.db.lead.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
     return { leads };
+  });
+
+  /** All leads as CSV (spreadsheet-safe: cells starting with = + - @ are prefixed with '). */
+  app.get('/leads.csv', async (req, reply) => {
+    const leads = await req.db.lead.findMany({ orderBy: { createdAt: 'desc' }, take: 10_000 });
+    const cell = (v: unknown) => {
+      let s = v == null ? '' : v instanceof Date ? v.toISOString() : String(v);
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = [
+      ['Created', 'Name', 'Phone', 'Email', 'Interest', 'Notes'],
+      ...leads.map((l) => [l.createdAt, l.name, l.phone, l.email, l.interest, l.notes]),
+    ];
+    reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', 'attachment; filename="leads.csv"');
+    return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
   });
 
   // ---------------- Learning (customer memory) ----------------

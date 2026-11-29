@@ -128,6 +128,11 @@ model User {
   agentDocs           AgentDoc[]
   knowledgeDocuments  KnowledgeDocument[]
   knowledgeChunks     KnowledgeChunk[]
+  productSources      ProductSource[]
+  productItems        ProductItem[]
+  flows               Flow[]
+  flowRuns            FlowRun[]
+  flowRunEvents       FlowRunEvent[]
   emailTokens         EmailToken[]
   integrationRequests IntegrationRequest[]
   schedules           Schedule[]
@@ -293,6 +298,8 @@ model Conversation {
   lastMessageAt   DateTime  @default(now())
   lastMessage     String?
   messageCount    Int       @default(0)
+  /** set by a flow human handoff: the AI stays quiet until then */
+  aiPausedUntil   DateTime?
   createdAt       DateTime  @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -319,6 +326,10 @@ model Message {
   toolCalls      Json?
   error          String?
   replyToId      String?
+  /** set on messages sent by a flow (they do not count as AI replies) */
+  flowRunId      String?
+  /** tapped button / list row id on inbound messages */
+  replyId        String?
   processedAt    DateTime?
   createdAt      DateTime      @default(now())
 
@@ -668,4 +679,166 @@ model KnowledgeChunk {
 
   @@index([userId])
   @@index([documentId, ord])
+}
+
+enum ProductSourceKind {
+  GOOGLE_SHEET
+  PUBLIC_CSV
+}
+
+enum ProductSourceStatus {
+  PENDING
+  SYNCING
+  READY
+  FAILED
+}
+
+/** A product catalogue: a Google Sheet (owner's Google connection) or a public Google Sheets CSV link. */
+model ProductSource {
+  id            String              @id @default(cuid())
+  userId        String
+  name          String
+  kind          ProductSourceKind
+  spreadsheetId String?
+  tab           String?
+  csvUrl        String?
+  /** 1-based row number that holds the column titles */
+  headerRow     Int                 @default(1)
+  /** { name: "Product", price: "MRP", ... } column titles per field */
+  columnMap     Json
+  status        ProductSourceStatus @default(PENDING)
+  lastSyncedAt  DateTime?
+  rowCount      Int                 @default(0)
+  error         String?
+  autoSync      Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ProductItem[]
+
+  @@index([userId])
+}
+
+/** One product row synced from a ProductSource; "tsv" is a generated tsvector column (migration SQL). */
+model ProductItem {
+  id          String   @id @default(cuid())
+  userId      String
+  sourceId    String
+  rowIndex    Int
+  name        String
+  price       Decimal? @db.Decimal(12, 2)
+  currency    String?
+  sku         String?
+  stock       Int?
+  category    String?
+  description String?
+  imageUrl    String?
+  /** the whole row as { column title: value } */
+  data        Json
+  updatedAt   DateTime @updatedAt
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source ProductSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// generated column, see migration 20261202100000_product_sources
+  tsv    Unsupported("tsvector")?
+
+  @@index([userId])
+  @@index([sourceId, rowIndex])
+}
+
+enum FlowStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum FlowTrigger {
+  KEYWORD
+  FIRST_MESSAGE
+  MANUAL
+  ANY_MESSAGE
+}
+
+enum FlowRunStatus {
+  ACTIVE
+  COMPLETED
+  HANDED_OFF
+  AI_HANDOFF
+  TIMED_OUT
+  PAUSED_BY_OWNER
+  CANCELLED
+  FAILED
+}
+
+/** A chat flow (buttons, lists, questions). Runs use the published snapshot of their version. */
+model Flow {
+  id               String      @id @default(cuid())
+  userId           String
+  name             String
+  description      String      @default("")
+  enabled          Boolean     @default(false)
+  status           FlowStatus  @default(DRAFT)
+  /** empty = every channel */
+  channelIds       String[]    @default([])
+  triggerType      FlowTrigger @default(KEYWORD)
+  triggerConfig    Json
+  priority         Int         @default(100)
+  draft            Json
+  published        Json?
+  publishedVersion Int         @default(0)
+  publishedAt      DateTime?
+  fallbackPolicy   String      @default("reprompt")
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs FlowRun[]
+
+  @@index([userId, enabled])
+}
+
+model FlowRun {
+  id             String        @id @default(cuid())
+  userId         String
+  flowId         String
+  flowVersion    Int
+  /** the published graph this run follows */
+  graph          Json
+  conversationId String
+  contactId      String
+  channelId      String
+  status         FlowRunStatus @default(ACTIVE)
+  currentNodeKey String?
+  vars           Json          @default("{}")
+  repromptCount  Int           @default(0)
+  transitionSeq  Int           @default(0)
+  waiting        Boolean       @default(false)
+  waitingSince   DateTime?
+  resumeAt       DateTime?
+  startedAt      DateTime      @default(now())
+  endedAt        DateTime?
+  endReason      String?
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flow   Flow           @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  events FlowRunEvent[]
+
+  @@index([userId, startedAt])
+  @@index([flowId, startedAt])
+  @@index([conversationId, status])
+  @@index([status, resumeAt])
+}
+
+model FlowRunEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  runId     String
+  nodeKey   String?
+  type      String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  FlowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, createdAt])
 }

@@ -108,6 +108,8 @@ export interface MessageDTO {
   error: string | null;
   createdAt: string;
   toolCalls?: { name: string; ok: boolean }[] | null;
+  /** sent by a flow */
+  flow?: boolean;
 }
 
 export interface DashboardDTO {

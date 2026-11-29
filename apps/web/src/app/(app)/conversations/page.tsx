@@ -1,4 +1,6 @@
 'use client';
+import { InboxFlowPanel } from '@/components/flows/inbox-flow-panel';
+import { useMe } from '@/lib/hooks';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -43,6 +45,7 @@ function displayName(c: ConversationDTO) {
 
 function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
   const qc = useQueryClient();
+  const { data: me } = useMe();
   const scroller = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const { data, isLoading } = useQuery({
@@ -149,7 +152,13 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
                 <div className="mt-1 flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
                   {out &&
                     (m.role === 'OWNER' ? <UserRound className="h-3 w-3" /> : <Bot className="h-3 w-3" />)}
-                  {m.role === 'OWNER' ? 'You · ' : m.role === 'SYSTEM' ? 'Boss Mode · ' : ''}
+                  {m.role === 'OWNER'
+                    ? 'You · '
+                    : m.flow
+                      ? 'Flow · '
+                      : m.role === 'SYSTEM'
+                        ? 'Boss Mode · '
+                        : ''}
                   {m.role === 'ASSISTANT' ? 'AI · ' : ''}
                   {formatDateTime(m.createdAt)}
                   {out && m.status === 'FAILED' && (
@@ -233,7 +242,8 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
           />
         )}
       </div>
-      <aside className="hidden w-72 shrink-0 space-y-4 overflow-y-auto border-l p-4 2xl:block">
+      <aside className="hidden w-72 shrink-0 space-y-4 overflow-y-auto border-l p-4 xl:block">
+        {me?.features?.flows && <InboxFlowPanel conversationId={id} />}
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Brain className="h-4 w-4 text-primary" /> What the agent remembers
         </div>

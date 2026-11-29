@@ -78,6 +78,7 @@ export async function inboxRoutes(app: FastifyInstance) {
       error: m.direction === 'OUT' ? m.error : null,
       createdAt: m.createdAt.toISOString(),
       toolCalls: (m.toolCalls as { name: string; ok: boolean }[] | null) ?? null,
+      flow: !!m.flowRunId,
     }));
     return {
       conversation: toConversationDTO(convo),

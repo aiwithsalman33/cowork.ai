@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Phase 5 — Flow builder
+
+- `/flows`: list with status, on/off switch, 30-day run counts, templates and usage meter.
+- `/flows/[id]`: canvas editor (@xyflow/react) with autosave, undo/redo, copy/paste, multi-select, tidy layout, minimap, step palette, settings panel with character counters and a variable picker, live checks, publish. Read-only below 1024 px.
+- Test chat that runs the real engine in the browser; Runs tab with timelines and busiest steps.
+- Inbox: Flow panel (running flow, stop / resume, start a flow, turn AI back on after a handoff) and "Flow" labels on flow messages.
+
 ### Phase 4 — Flows engine
 
 - Flows: chat flows with messages, buttons (1–3), lists (1–10), media, questions with validation, conditions, variables, lead saving, AI and human handoff, waits (1 min–24 h). Triggers: keyword, first message, any message, manual.

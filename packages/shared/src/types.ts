@@ -162,3 +162,30 @@ export interface KnowledgeDocumentDTO {
   enabled: boolean;
   createdAt: string;
 }
+
+export interface ProductSourceDTO {
+  id: string;
+  name: string;
+  kind: 'GOOGLE_SHEET' | 'PUBLIC_CSV';
+  url: string | null;
+  tab: string | null;
+  headerRow: number;
+  columnMap: Record<string, string>;
+  status: 'PENDING' | 'SYNCING' | 'READY' | 'FAILED';
+  lastSyncedAt: string | null;
+  rowCount: number;
+  error: string | null;
+  autoSync: boolean;
+  createdAt: string;
+}
+
+export interface ProductDTO {
+  name: string;
+  price: number | null;
+  currency: string | null;
+  sku: string | null;
+  stock: number | null;
+  category: string | null;
+  description: string | null;
+  imageUrl: string | null;
+}

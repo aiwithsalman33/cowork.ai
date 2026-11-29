@@ -7,6 +7,8 @@ import { summarizeConversation } from './services/memory.js';
 import { markExpiredTrials, runDueSchedules } from './services/schedules.js';
 import { startPlanRefresh } from './services/plans.js';
 import { ingestDocument, type DocKind } from './services/knowledge.js';
+import { dueProductSources, syncProductSource } from './services/products.js';
+import { enqueueProductSync } from './queue/index.js';
 import { bootSessions, setInboundHandler, stopAllSessions } from './channels/baileys.js';
 
 let wired = false;
@@ -21,7 +23,9 @@ export function wireHandlers() {
     tick: async () => {
       await runDueSchedules();
       await markExpiredTrials();
+      for (const id of await dueProductSources()) await enqueueProductSync(id);
     },
+    products: syncProductSource,
     knowledge: (documentId, tempPath, kind) => ingestDocument(documentId, tempPath, kind as DocKind),
   });
   setInboundHandler(async (channelId, msg) => {

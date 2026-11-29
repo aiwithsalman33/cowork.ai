@@ -29,6 +29,10 @@ const envSchema = z.object({
   BAILEYS_ENABLED: bool.default(true),
   /** deterministic fake model instead of real providers (tests, local dev, load tests); never in production */
   LLM_FAKE: bool.default(false),
+  /** git sha baked into the image (Dockerfile ARG SENTRY_RELEASE) */
+  APP_RELEASE: z.string().default('dev'),
+  /** Sentry error tracking for the API; off when empty (read by src/instrument.ts) */
+  SENTRY_DSN: z.string().optional(),
   WA_SESSIONS_DIR: z.string().default('./data/wa-sessions'),
   WA_GRAPH_VERSION: z.string().default('v21.0'),
 
@@ -48,12 +52,6 @@ const envSchema = z.object({
   CASHFREE_SECRET_KEY: z.string().optional(),
   CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   CASHFREE_API_VERSION: z.string().default('2025-01-01'),
-
-  RAZORPAY_KEY_ID: z.string().optional(),
-  RAZORPAY_KEY_SECRET: z.string().optional(),
-  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
-  RAZORPAY_PLAN_STARTER: z.string().optional(),
-  RAZORPAY_PLAN_GROWTH: z.string().optional(),
 
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),

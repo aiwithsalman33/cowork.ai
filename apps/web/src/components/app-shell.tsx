@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useTheme } from 'next-themes';
 import {
   BarChart3,
   BookOpen,
@@ -17,23 +16,25 @@ import {
   Crown,
   FileText,
   LayoutDashboard,
+  KeyRound,
   LogOut,
   Menu,
   MessagesSquare,
-  Monitor,
-  Moon,
   Plug,
   ScrollText,
   Shield,
-  Sun,
   UserX,
   Users,
   X,
   type LucideIcon,
+  Workflow,
+  UserPlus,
 } from 'lucide-react';
 import type { MeDTO } from '@cowork/shared';
 import { Logo } from './brand';
-import { ThemeToggle } from './theme-toggle';
+import { CommandPalette } from './command-palette';
+import { ChangePasswordDialog } from './change-password-dialog';
+import { UsagePill } from './usage-pill';
 import { Button } from './ui/button';
 import { Avatar } from './ui/misc';
 import { Tooltip } from './ui/tooltip';
@@ -55,20 +56,24 @@ export interface NavItem {
   icon: LucideIcon;
   /** heading shown above this item in the sidebar */
   group?: string;
+  /** only shown when this v2 feature flag is on */
+  feature?: keyof MeDTO['features'];
 }
 
 export const TENANT_NAV: NavItem[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/conversations', label: 'Conversations', icon: MessagesSquare, group: 'Customers' },
-  { href: '/appointments', label: 'Appointments', icon: CalendarCheck },
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Home' },
+  { href: '/conversations', label: 'Conversations', icon: MessagesSquare, group: 'Inbox' },
+  { href: '/flows', label: 'Flows', icon: Workflow, group: 'Automation', feature: 'flows' },
   { href: '/schedules', label: 'Schedules', icon: Clock },
+  { href: '/agent', label: 'Agent', icon: Bot, group: 'AI Agent' },
+  { href: '/knowledge', label: 'Knowledge', icon: BookOpen },
+  { href: '/appointments', label: 'Appointments', icon: CalendarCheck, group: 'Customers' },
+  { href: '/leads', label: 'Leads', icon: UserPlus },
   { href: '/learning', label: 'Learning', icon: Brain },
-  { href: '/agent', label: 'Agent Config', icon: Bot, group: 'AI agent' },
-  { href: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
-  { href: '/integrations', label: 'Integrations', icon: Plug },
-  { href: '/billing', label: 'Billing', icon: CreditCard, group: 'Account' },
+  { href: '/integrations', label: 'Integrations', icon: Plug, group: 'Settings' },
+  { href: '/billing', label: 'Billing', icon: CreditCard },
   { href: '/logs', label: 'Logs', icon: ScrollText },
-  { href: '/docs', label: 'Documentation', icon: FileText },
+  { href: '/docs', label: 'Docs', icon: FileText },
 ];
 
 export const ADMIN_NAV: NavItem[] = [
@@ -99,14 +104,17 @@ function useCountdown(iso: string | null) {
 
 function TrialBanner({ me }: { me: MeDTO }) {
   const left = useCountdown(me.trialEndsAt);
+  const [hidden, setHidden] = useState(false);
   if (me.role === 'ADMIN' && !me.impersonatedBy) return null;
   if (me.plan !== 'TRIAL' && me.planActive) return null;
   const expired = !me.planActive;
+  // an active trial can be dismissed for this visit; an expired plan always shows
+  if (hidden && !expired) return null;
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-sm',
-        expired ? 'bg-destructive text-white' : 'border-b bg-primary-soft text-foreground',
+        'flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-1.5 text-center text-xs sm:text-sm',
+        expired ? 'bg-danger text-white' : 'border-b bg-primary-tint text-foreground',
       )}
     >
       <span>
@@ -122,6 +130,15 @@ function TrialBanner({ me }: { me: MeDTO }) {
       >
         {expired ? 'Purchase plan' : 'See plans'}
       </Link>
+      {!expired && (
+        <button
+          onClick={() => setHidden(true)}
+          aria-label="Dismiss"
+          className="cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }
@@ -162,24 +179,6 @@ function ImpersonationBanner({ me }: { me: MeDTO }) {
   );
 }
 
-function ThemeMenuItems() {
-  const { setTheme } = useTheme();
-  return (
-    <>
-      <DropdownMenuLabel>Theme</DropdownMenuLabel>
-      <DropdownMenuItem onClick={() => setTheme('light')}>
-        <Sun /> Light
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setTheme('dark')}>
-        <Moon /> Dark
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => setTheme('system')}>
-        <Monitor /> System
-      </DropdownMenuItem>
-    </>
-  );
-}
-
 function NavLinks({
   items,
   collapsed,
@@ -201,7 +200,9 @@ function NavLinks({
               (collapsed ? (
                 <div className="mx-3 my-2 border-t" />
               ) : (
-                <div className="px-3 pb-1 pt-4 text-xs font-semibold text-muted-foreground">{group}</div>
+                <div className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group}
+                </div>
               ))}
             <Tooltip content={label} disabled={!collapsed}>
               <Link
@@ -210,8 +211,8 @@ function NavLinks({
                 className={cn(
                   'group flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
                   active
-                    ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                    ? 'bg-primary-soft font-semibold text-primary'
+                    : 'text-muted-foreground hover:bg-surface-muted hover:text-foreground',
                   collapsed && 'justify-center px-0',
                 )}
               >
@@ -229,6 +230,8 @@ function NavLinks({
 export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  const items = nav.filter((n) => !n.feature || me.features?.[n.feature]);
   const router = useRouter();
   const qc = useQueryClient();
   const isAdminArea = nav === ADMIN_NAV;
@@ -280,11 +283,12 @@ export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; chi
         <DropdownMenuItem onClick={() => router.push('/billing')}>
           <CreditCard /> Billing
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <ThemeMenuItems />
+        <DropdownMenuItem onClick={() => setPwOpen(true)}>
+          <KeyRound /> Change password
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={logout} className="text-destructive focus:text-destructive">
-          <LogOut /> Log out
+          <LogOut /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -300,7 +304,7 @@ export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; chi
         <aside
           className={cn(
             'sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-sidebar shadow-[1px_0_0_var(--border)] transition-[width] duration-200 lg:flex',
-            collapsed ? 'w-[68px]' : 'w-60',
+            collapsed ? 'w-[72px]' : 'w-60',
           )}
         >
           <div className={cn('flex h-16 items-center px-4', collapsed && 'justify-center px-0')}>
@@ -312,12 +316,12 @@ export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; chi
             </div>
           )}
           <div className="flex-1 overflow-y-auto px-3 py-2 scrollbar-thin">
-            <NavLinks items={nav} collapsed={collapsed} />
+            <NavLinks items={items} collapsed={collapsed} />
           </div>
           <div className="border-t p-3">
             <button
               onClick={toggle}
-              className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground hover:bg-surface-muted hover:text-foreground"
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {collapsed ? (
@@ -348,14 +352,14 @@ export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; chi
                 </Button>
               </div>
               <div className="flex-1 overflow-y-auto px-3 py-2">
-                <NavLinks items={nav} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+                <NavLinks items={items} collapsed={false} onNavigate={() => setMobileOpen(false)} />
               </div>
             </aside>
           </div>
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b bg-card/90 px-4 backdrop-blur sm:px-6">
+          <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b bg-surface/90 px-4 backdrop-blur sm:px-6">
             <Button
               variant="ghost"
               size="icon"
@@ -374,21 +378,16 @@ export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; chi
                 {isAdminArea ? 'Admin panel' : `${me.name}’s workspace`}
               </div>
             </div>
-            {!isAdminArea && (
-              <Link
-                href="/billing"
-                className="hidden rounded-full bg-primary-soft px-3 py-1 text-xs font-semibold text-primary sm:block"
-              >
-                {planName(me.plan)}
-              </Link>
-            )}
+            <CommandPalette items={items} />
+            {!isAdminArea && <UsagePill planName={planName(me.plan)} />}
             {!isAdminArea && me.plan === 'TRIAL' && (
               <Button size="sm" asChild className="hidden sm:inline-flex">
                 <Link href="/billing">Upgrade</Link>
               </Button>
             )}
-            <ThemeToggle />
+            <div id="notifications-slot" />
             {userMenu}
+            <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
           </header>
           <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
         </div>

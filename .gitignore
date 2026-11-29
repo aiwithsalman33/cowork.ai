@@ -14,3 +14,4 @@ apps/web/playwright-report/
 .turbo/
 *.tsbuildinfo
 .env.production
+evals/results.json

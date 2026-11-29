@@ -15,9 +15,7 @@ import {
 } from '../billing/cashfree.js';
 import { isPlanActive, limitsFor, messagesThisMonth } from '../services/plan.js';
 import { audit } from '../services/audit.js';
-import { sha256 } from '../lib/crypto.js';
 import { env } from '../config.js';
-import { handleWebhook, verifyWebhook } from '../billing/razorpay.js';
 
 export async function billingRoutes(app: FastifyInstance) {
   app.get('/billing', { preHandler: authenticate }, async (req) => {
@@ -126,25 +124,6 @@ export async function cashfreeWebhookRoutes(app: FastifyInstance) {
       )
         return reply.code(400).send({ error: 'invalid signature' });
       const result = await handleCashfree(req.body as Parameters<typeof handleCashfree>[0]);
-      return { ok: true, result };
-    },
-  );
-}
-
-/** Mounted under /webhooks — not authenticated, verified by signature. */
-export async function razorpayWebhookRoutes(app: FastifyInstance) {
-  app.post(
-    '/razorpay',
-    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
-    async (req, reply) => {
-      const sig = req.headers['x-razorpay-signature'];
-      if (!verifyWebhook(req.rawBody, typeof sig === 'string' ? sig : undefined)) {
-        return reply.code(400).send({ error: 'invalid signature' });
-      }
-      const eventId =
-        (req.headers['x-razorpay-event-id'] as string | undefined) ??
-        `body:${sha256(req.rawBody!.toString('utf8'))}`;
-      const result = await handleWebhook(eventId, req.body as Parameters<typeof handleWebhook>[1]);
       return { ok: true, result };
     },
   );

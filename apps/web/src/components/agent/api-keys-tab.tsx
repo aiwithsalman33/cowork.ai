@@ -75,7 +75,9 @@ export function ApiKeysTab() {
         <CardHeader>
           <CardTitle>Bring your own AI key</CardTitle>
           <CardDescription>
-            You pay your AI provider directly. Keys are encrypted with AES-256-GCM and never shown again.
+            You pay your AI provider directly. Keys are encrypted with AES-256-GCM and never shown again. Set
+            a monthly spending limit on the key in your provider's dashboard, so a busy month can never
+            surprise you.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">

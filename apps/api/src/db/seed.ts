@@ -1,6 +1,7 @@
 import { prisma } from './client.js';
 import { SKILL_CATALOG } from './skills-catalog.js';
 import { hashPassword } from '../auth/password.js';
+import { V2_FLAGS, v2FlagDefault } from '../services/flags.js';
 
 const DEFAULT_FLAGS = [
   {
@@ -56,6 +57,14 @@ export async function seed() {
       where: { key: f.key },
       create: f,
       update: { description: f.description },
+    });
+  }
+  // v2 features: created OFF in production, ON in development/tests; existing rows keep the owner's choice
+  for (const [key, description] of Object.entries(V2_FLAGS)) {
+    await prisma.featureFlag.upsert({
+      where: { key },
+      create: { key, description, enabled: v2FlagDefault() },
+      update: { description },
     });
   }
 

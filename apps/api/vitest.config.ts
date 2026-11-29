@@ -10,6 +10,16 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      // entry points and the CLI prompt exporter are exercised by e2e/manual runs, not unit tests
+      exclude: ['src/index.ts', 'src/llm/prompts/export.ts', 'src/db/seed.ts'],
+      reporter: ['text-summary', 'json-summary'],
+      // floor ~1 point under the coverage measured on Linux CI (2026-11-28: lines 67, functions 64.9,
+      // branches 54) so small platform differences don't fail the build; audit target 70 / 70 / 60
+      thresholds: { lines: 66, functions: 63, branches: 53 },
+    },
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DB,
@@ -23,7 +33,6 @@ export default defineConfig({
       QUEUE_ENABLED: 'false',
       WORKERS_ENABLED: 'false',
       BAILEYS_ENABLED: 'false',
-      RAZORPAY_WEBHOOK_SECRET: 'rzp_test_webhook_secret',
     },
   },
 });

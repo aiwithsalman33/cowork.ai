@@ -1,6 +1,7 @@
 import { Prisma, type Channel } from '@prisma/client';
 import { prisma } from '../db/client.js';
 import { logger, scrubSecrets } from '../lib/logger.js';
+import { captureError } from '../lib/sentry.js';
 import { CHANNEL_LABEL, cloudConfig, sendText, sendTyping } from '../channels/index.js';
 import {
   buildComponents,
@@ -22,6 +23,7 @@ import { QuotaError } from '../llm/gateway.js';
 import { canReply } from './plan.js';
 import { logEvent } from './audit.js';
 import { shouldSummarize } from './memory.js';
+import { handleInboundFlows, pauseRunsForOwner } from './flows.js';
 
 const FALLBACK_REPLY = 'Thanks for your message! Our team will get back to you shortly.';
 const MAX_ATTEMPTS = 4;
@@ -79,6 +81,7 @@ export async function ingestInbound(
         content: msg.text,
         dedupeKey,
         externalId: msg.externalMessageId,
+        replyId: msg.replyId ?? null,
       },
     });
     messageId = m.id;
@@ -155,6 +158,7 @@ export async function sendOwnerReply(conversationId: string, userId: string, tex
     where: { id: conversationId, userId },
     include: { channel: true, contact: true },
   });
+  await pauseRunsForOwner(conversationId);
   return recordOutbound({
     channel: convo.channel,
     conversationId,
@@ -309,12 +313,28 @@ export async function processInbound(messageId: string, attempt = 0): Promise<vo
     return;
   }
 
+  // Flows (before the AI). They run even when the channel's AI switch is off.
+  const flow = await handleInboundFlows(
+    { user, channel, contact, conversation },
+    { text: msg.content, replyId: msg.replyId },
+  );
+  if (flow.handled && !flow.toAi) {
+    await finish('REPLIED');
+    return;
+  }
+
+  // a flow handed this chat to a person: the AI stays quiet for a while
+  if (conversation.aiPausedUntil && conversation.aiPausedUntil > new Date() && !flow.toAi) {
+    await finish('SKIPPED', 'handed_off');
+    return;
+  }
+
   // If the customer sent more messages after this one, let the newest message answer all of them.
   const newer = await prisma.message.findFirst({
     where: { conversationId: conversation.id, direction: 'IN', createdAt: { gt: msg.createdAt } },
     select: { id: true },
   });
-  if (newer) {
+  if (newer && !flow.toAi) {
     await finish('SKIPPED', 'merged_into_newer_message');
     return;
   }
@@ -426,6 +446,7 @@ export async function processInbound(messageId: string, attempt = 0): Promise<vo
       );
     }
     await finish('FAILED', message);
+    captureError(err, { userId: user.id, feature: 'agent_reply' });
     await logEvent(
       user.id,
       'ERROR',

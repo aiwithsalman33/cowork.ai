@@ -30,6 +30,7 @@ type Overview = {
     activeAgents: number;
     messages7d: number;
     errorRate: number;
+    failedReplies15m: number;
     tokens30d: number;
   };
   plans: { plan: string; count: number }[];
@@ -124,6 +125,12 @@ export default function AdminOverview() {
           value={`${k.errorRate}%`}
           icon={AlertTriangle}
           hint="failed replies / messages"
+        />
+        <Kpi
+          label="Failed replies (15 min)"
+          value={formatNumber(k.failedReplies15m)}
+          icon={AlertTriangle}
+          hint={k.failedReplies15m > 20 ? 'Above the alert line — check Logs' : 'alert above 20'}
         />
         <Kpi label="Tokens (30d)" value={formatNumber(k.tokens30d)} icon={Coins} />
         <Kpi label="New signups (7d)" value={formatNumber(k.newThisWeek)} icon={UserPlus} />

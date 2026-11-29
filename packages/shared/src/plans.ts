@@ -16,6 +16,14 @@ export interface PlanLimits {
   /** AI replies one customer can get per hour / per day (stops floods and cost abuse) */
   contactRepliesPerHour: number;
   contactRepliesPerDay: number;
+  /** Knowledge documents (uploaded files) and total extracted characters across them */
+  knowledgeDocs: number;
+  knowledgeChars: number;
+  /** Product catalogues (Google Sheet / public CSV) and synced product rows */
+  productSources: number;
+  productRows: number;
+  /** Flows; Infinity = unlimited */
+  flows: number;
 }
 
 export interface PlanDef {
@@ -54,6 +62,11 @@ export const PLANS: Record<PlanId, PlanDef> = {
       templates: false,
       contactRepliesPerHour: 20,
       contactRepliesPerDay: 60,
+      knowledgeDocs: 3,
+      knowledgeChars: 200_000,
+      productSources: 1,
+      productRows: 500,
+      flows: 1,
     },
     features: ['Knowledge base & FAQ bot', 'Lead capture & appointments'],
   },
@@ -74,6 +87,11 @@ export const PLANS: Record<PlanId, PlanDef> = {
       templates: false,
       contactRepliesPerHour: 20,
       contactRepliesPerDay: 60,
+      knowledgeDocs: 20,
+      knowledgeChars: 2_000_000,
+      productSources: 2,
+      productRows: 2_000,
+      flows: 5,
     },
     features: ['Google Sheets, Calendar & Gmail', 'Boss Mode (control by WhatsApp)'],
   },
@@ -94,6 +112,11 @@ export const PLANS: Record<PlanId, PlanDef> = {
       templates: true,
       contactRepliesPerHour: 20,
       contactRepliesPerDay: 60,
+      knowledgeDocs: 100,
+      knowledgeChars: 10_000_000,
+      productSources: 5,
+      productRows: 10_000,
+      flows: Number.POSITIVE_INFINITY,
     },
     features: ['All features', 'WhatsApp templates (sync from Meta, use in AI bot)', 'Priority support'],
   },
@@ -111,7 +134,8 @@ export function formatLimit(n: number): string {
 
 /** Plan as sent over JSON: Infinity is not valid JSON, so "unlimited" is null. */
 export type PlanJSON = Omit<PlanDef, 'limits'> & {
-  limits: Omit<PlanLimits, 'skills' | 'messagesPerMonth' | 'channels'> & {
+  limits: Omit<PlanLimits, 'skills' | 'messagesPerMonth' | 'channels' | 'flows'> & {
+    flows: number | null;
     skills: number | null;
     messagesPerMonth: number | null;
     channels: number | null;
@@ -128,6 +152,7 @@ export function planToJSON(p: PlanDef): PlanJSON {
       skills: toJsonNum(p.limits.skills),
       messagesPerMonth: toJsonNum(p.limits.messagesPerMonth),
       channels: toJsonNum(p.limits.channels),
+      flows: toJsonNum(p.limits.flows),
     },
   };
 }
@@ -141,6 +166,7 @@ export function planFromJSON(p: PlanJSON): PlanDef {
       skills: inf(p.limits.skills),
       messagesPerMonth: inf(p.limits.messagesPerMonth),
       channels: inf(p.limits.channels),
+      flows: inf(p.limits.flows),
     },
   };
 }

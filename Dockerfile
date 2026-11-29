@@ -1,5 +1,5 @@
 # CoWork AI — single production image (API + web in one container).
-# Normally built by GitHub Actions (.github/workflows/docker.yml) and pulled by the VPS.
+# Normally built by GitHub Actions (.github/workflows/ci.yml, job "image") and pulled by the VPS.
 # Strictly sequential (one npm install, no parallel stages) so it can also build on 1 vCPU.
 FROM node:24-alpine AS build
 RUN apk add --no-cache openssl libc6-compat
@@ -14,6 +14,9 @@ RUN npm ci --include-workspace-root --no-audit --no-fund
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 COPY apps/web apps/web
+# browser error tracking is baked in at build time (CI build-arg; empty = off)
+ARG NEXT_PUBLIC_SENTRY_DSN=
+ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN}
 ENV NODE_OPTIONS=--max-old-space-size=1024 LOW_MEMORY_BUILD=1 API_INTERNAL_URL=http://127.0.0.1:4000
 RUN npm run build -w @cowork/shared \
  && cd apps/api && npx prisma generate && npm run build \
@@ -25,7 +28,9 @@ RUN npm run build -w @cowork/shared \
 FROM node:24-alpine AS runtime
 RUN apk add --no-cache openssl libc6-compat
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# git sha of this build (CI build-arg): shown on /health and used as the Sentry release
+ARG SENTRY_RELEASE=dev
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 APP_RELEASE=${SENTRY_RELEASE}
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages/shared/package.json packages/shared/
@@ -37,7 +42,8 @@ COPY --from=build /app/apps/web/.next/standalone /app/web
 COPY --from=build /app/apps/web/.next/static /app/web/apps/web/.next/static
 COPY --from=build /app/apps/web/public /app/web/apps/web/public
 COPY docker/start.mjs /app/start.mjs
-RUN mkdir -p /data/wa-sessions && chown -R node:node /data /app/apps/api /app/node_modules/.prisma
+RUN mkdir -p /data/wa-sessions && chown -R node:node /data /app/apps/api /app/node_modules/.prisma \
+ && chmod 700 /data/wa-sessions
 USER node
 EXPOSE 3000 4000
 HEALTHCHECK --interval=20s --timeout=8s --start-period=180s --retries=6 \

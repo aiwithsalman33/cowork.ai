@@ -50,14 +50,35 @@ export function PageHeader({
   title,
   description,
   actions,
+  breadcrumbs,
 }: {
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  breadcrumbs?: { label: string; href?: string }[];
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 rounded-2xl border bg-linear-to-r from-primary-soft to-card p-5 sm:flex-row sm:items-center sm:justify-between">
-      <div>
+    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        {breadcrumbs && breadcrumbs.length > 0 && (
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
+          >
+            {breadcrumbs.map((b, i) => (
+              <span key={i} className="flex items-center gap-1">
+                {i > 0 && <span aria-hidden>/</span>}
+                {b.href ? (
+                  <a href={b.href} className="hover:text-foreground">
+                    {b.label}
+                  </a>
+                ) : (
+                  <span aria-current="page">{b.label}</span>
+                )}
+              </span>
+            ))}
+          </nav>
+        )}
         <h1 className="font-display text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>

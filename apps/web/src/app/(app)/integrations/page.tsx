@@ -186,7 +186,7 @@ function Integrations() {
     <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
       <div className="space-y-5">
         {!data.enabled && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300">
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800">
             Google integrations are currently disabled by the administrator.
           </div>
         )}

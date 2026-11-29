@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import { env } from './config.js';
 import { loggerOptions } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
+import { captureError, tagRequest } from './lib/sentry.js';
 import { prisma } from './db/client.js';
 import { authRoutes } from './routes/auth.js';
 import { registerRoutes } from './routes/index.js';
@@ -27,6 +28,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       return typeof given === 'string' && /^[A-Za-z0-9._:-]{1,64}$/.test(given) ? given : crypto.randomUUID();
     },
   });
+  app.addHook('onRequest', async (req) => tagRequest(req.id));
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id);
     // tenant data must never sit in shared or browser caches (L7); public plan prices may
@@ -50,7 +52,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       );
   });
 
-  // Keep the raw body for webhook signature verification (Meta, Razorpay).
+  // Keep the raw body for webhook signature verification (Meta, Cashfree).
   app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, body: Buffer, done) => {
     req.rawBody = body;
     if (body.length === 0) return done(null, {});
@@ -88,7 +90,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     const status = (err as FastifyError).statusCode ?? 500;
     if (status === 429)
       return reply.code(429).send({ error: 'Too many requests, slow down.', code: 'RATE_LIMITED' });
-    if (status >= 500) req.log.error({ err }, 'unhandled error');
+    if (status >= 500) {
+      req.log.error({ err }, 'unhandled error');
+      captureError(err, { requestId: req.id, userId: req.currentUser?.id });
+    }
     return reply.code(status).send({
       error: status >= 500 ? 'Something went wrong' : err.message,
       code: (err as FastifyError).code ?? 'ERROR',
@@ -98,7 +103,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'Not found', code: 'NOT_FOUND' }));
 
   const quiet = { logLevel: 'silent' as const, config: { rateLimit: false as const } };
-  app.get('/health', quiet, async () => ({ ok: true }));
+  app.get('/health', quiet, async () => ({ ok: true, release: env.APP_RELEASE }));
   app.get('/health/ready', quiet, async (_req, reply) => {
     try {
       await prisma.$queryRaw`SELECT 1`;

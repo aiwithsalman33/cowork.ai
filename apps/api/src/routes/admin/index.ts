@@ -129,6 +129,10 @@ export async function adminRoutes(app: FastifyInstance) {
         activeAgents: activeAgentUsers.filter((u) => isPlanActive(u)).length,
         messages7d: msgs7,
         errorRate: msgs7 ? Math.round((errors7 / msgs7) * 1000) / 10 : 0,
+        // for the "replies failing" alert (docs/ALERTS.md)
+        failedReplies15m: await prisma.eventLog.count({
+          where: { type: 'reply.failed', createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
+        }),
         tokens30d: (tokens30._sum.tokensIn ?? 0) + (tokens30._sum.tokensOut ?? 0),
       },
       plans: byPlan.map((p) => ({ plan: p.plan, count: p._count })),
@@ -474,6 +478,11 @@ export async function adminRoutes(app: FastifyInstance) {
     await refreshPlans();
     await audit(user(req).id, 'plan.reset', { type: 'plan', id }, undefined, req.ip);
     return { plan: planToJSON(plan(id)), defaults: planToJSON(PLANS[id]) };
+  });
+
+  /** Throws on purpose so the owner can check Sentry receives errors (with the request id). */
+  app.post('/debug/error', async () => {
+    throw new Error('Sentry test error from /api/admin/debug/error');
   });
 
   // ---------------- Feature flags ----------------

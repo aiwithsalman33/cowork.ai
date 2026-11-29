@@ -71,6 +71,78 @@ export async function sendText(cfg: CloudConfig, to: string, body: string): Prom
   return id;
 }
 
+async function sendPayload(cfg: CloudConfig, to: string, payload: Record<string, unknown>): Promise<string> {
+  const r = await graphFetch<{ messages?: { id: string }[] }>(cfg, `${cfg.phoneNumberId}/messages`, {
+    method: 'POST',
+    body: { messaging_product: 'whatsapp', recipient_type: 'individual', to, ...payload },
+  });
+  return r.messages?.[0]?.id ?? '';
+}
+
+/** Native reply buttons (1-3, titles up to 20 chars). */
+export function sendButtons(
+  cfg: CloudConfig,
+  to: string,
+  text: string,
+  buttons: { id: string; title: string }[],
+) {
+  return sendPayload(cfg, to, {
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text: text.slice(0, 1024) },
+      action: {
+        buttons: buttons
+          .slice(0, 3)
+          .map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })),
+      },
+    },
+  });
+}
+
+/** Native list message (up to 10 rows). */
+export function sendList(
+  cfg: CloudConfig,
+  to: string,
+  text: string,
+  button: string,
+  rows: { id: string; title: string; description?: string }[],
+) {
+  return sendPayload(cfg, to, {
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      body: { text: text.slice(0, 1024) },
+      action: {
+        button: button.slice(0, 20),
+        sections: [
+          {
+            title: 'Options',
+            rows: rows.slice(0, 10).map((r) => ({
+              id: r.id,
+              title: r.title.slice(0, 24),
+              ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+            })),
+          },
+        ],
+      },
+    },
+  });
+}
+
+export function sendMedia(
+  cfg: CloudConfig,
+  to: string,
+  kind: 'image' | 'document' | 'video',
+  url: string,
+  caption: string,
+) {
+  return sendPayload(cfg, to, {
+    type: kind,
+    [kind]: { link: url, ...(caption ? { caption: caption.slice(0, 1024) } : {}) },
+  });
+}
+
 /**
  * Marks the inbound message read and shows a typing indicator.
  * NOTE: `typing_indicator` on the read receipt is a 2025 Cloud API addition; treated as best-effort.
@@ -115,7 +187,10 @@ interface CloudWebhook {
           type: string;
           text?: { body?: string };
           button?: { text?: string };
-          interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
+          interactive?: {
+            button_reply?: { id?: string; title?: string };
+            list_reply?: { id?: string; title?: string };
+          };
           image?: { caption?: string };
         }[];
       };
@@ -147,6 +222,7 @@ export function parseWebhook(body: unknown, expectedPhoneNumberId: string): Norm
           text: text.slice(0, 4000),
           name,
           phone: m.from.replace(/\D/g, ''),
+          replyId: (m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id)?.slice(0, 64) ?? null,
         });
       }
     }

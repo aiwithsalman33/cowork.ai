@@ -369,7 +369,19 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 | Tenant | `/dashboard`, `/conversations`, `/appointments`, `/schedules`, `/learning`, `/agent` (Skills, Skill Store, Google Sheets, API Keys, Personality), `/knowledge`, `/integrations` (Channels, Google), `/billing`, `/logs`, `/docs` |
 | Admin  | `/admin` overview, `/admin/users`, `/admin/users/:id`, `/admin/plans`, `/admin/contacts`, `/admin/requests`, `/admin/skills`, `/admin/flags`, `/admin/audit`                                                                     |
 
-Design: light green + white theme (dark mode available), grouped sidebar, page error boundaries with auto-reload after deploys.
+| Dev | `/dev/ui` component gallery (development builds only) |
+
+Design: light-only green + white design system (tokens in `apps/web/src/app/globals.css`; components in `apps/web/src/components/ui/`). App shell: sidebar grouped Home / Inbox / Automation / AI Agent / Customers / Settings (240 px, collapses to 72 px, drawer on phones), ⌘K command palette, plan + usage pill, user menu (change password, sign out), page error boundaries with auto-reload after deploys.
+
+Knowledge documents (`knowledge_docs` flag): `POST /api/knowledge/documents` (multipart, 10 MB, PDF/DOCX/TXT/MD by magic bytes, 20 uploads/hour) saves a PROCESSING `KnowledgeDocument` and queues `knowledge-ingest` (pg-boss, one at a time). The job extracts text (`unpdf`, `mammoth`; max 300 pages / 500,000 chars), chunks it (~1,200 chars, 150 overlap, headings kept) into `KnowledgeChunk` rows with a generated `tsv` column (GIN index, `simple` config) and deletes the temp file. `searchKnowledge()` uses `websearch_to_tsquery` + `ts_rank_cd` with an ILIKE fallback; `runAgent` adds up to 5 excerpts (6,000 chars) as one `<untrusted source="knowledge">` message and offers `search_knowledge`. Other routes: list, PATCH `{enabled,name}`, DELETE, `/:id/preview`, `POST /api/knowledge/search`. Limits: `knowledgeDocs`, `knowledgeChars`.
+
+Products (`product_sheets` flag): `ProductSource` (GOOGLE_SHEET via `readSheet`, or PUBLIC_CSV built from a docs.google.com link, SSRF-safe) and `ProductItem` (generated `tsv`, GIN). `POST /api/products/preview` returns headers, 10 rows and a guessed column map; `POST /api/products/sources` saves and queues `product-sync`; the minute tick queues up to 5 sources not synced for 30 minutes. `searchProducts()` / `getProduct()` back the agent tools `search_products` / `get_product`. Other routes: list, PATCH, `/:id/sync` (6/hour), DELETE, `POST /api/products/search`. Limits: `productSources`, `productRows`.
+
+Flows (`flows` flag): `Flow` (draft + published snapshot, version, trigger, priority, channelIds, fallbackPolicy), `FlowRun` (graph snapshot, vars, waiting/resumeAt, transitionSeq; partial unique index = one ACTIVE run per conversation), `FlowRunEvent` (timeline). Pure engine/validator/templates in `packages/shared/src/flow-*.ts`. `services/flows.ts#handleInboundFlows` runs in `processInbound` after Boss Mode and before the AI, under `pg_advisory_xact_lock(hashtext(conversationId))`, and sends after commit (`role SYSTEM`, `flowRunId`). The minute tick calls `tickFlows()` (resume waits, 24 h question timeout). Routes: `/api/flows` CRUD, `/validate`, `/publish`, PATCH enable/priority/channels (disable cancels runs), `/duplicate`, `/:id/runs`, `/runs/:runId`, `/templates`, and `/api/conversations/:id/flow` (+ `/start`, `/stop`, `/resume`).
+
+Leads: `GET /api/leads` (latest 200) and `GET /api/leads.csv` (all, UTF-8 BOM, cells starting with = + - @ prefixed with '). Page: `/leads`.
+
+Feature flags for v2 features: `flows`, `knowledge_docs`, `product_sheets` — created OFF in production and ON in development/tests (a missing row behaves the same way); `/api/auth/me` returns them as `user.features`. Turn them on in Admin → Feature flags.
 
 ---
 

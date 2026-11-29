@@ -21,13 +21,12 @@ test('flow builder: template → simulator → publish → enable @smoke @flows'
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
 
   await page.goto('/flows');
-  test.skip(
-    !(await page
-      .getByRole('button', { name: 'New flow' })
-      .isVisible()
-      .catch(() => false)),
-    'flows flag is off',
+  const newFlow = page.getByRole('button', { name: 'New flow' });
+  const on = await newFlow.waitFor({ timeout: 15_000 }).then(
+    () => true,
+    () => false,
   );
+  test.skip(!on, 'flows flag is off');
   await page.getByRole('button', { name: 'New flow' }).click();
   await page.getByRole('button', { name: /FAQ menu/ }).click();
   await page.getByRole('button', { name: 'Create' }).click();
@@ -36,11 +35,13 @@ test('flow builder: template → simulator → publish → enable @smoke @flows'
 
   // simulator: pick a list row
   await page.getByRole('button', { name: 'Test' }).click();
-  await expect(page.getByText('Pick a question:')).toBeVisible();
+  await expect(page.getByText('Pick a question:').last()).toBeVisible();
   await page.getByRole('button', { name: 'Payment options' }).click();
-  await expect(page.getByText('We accept UPI, cards and cash.')).toBeVisible();
+  await expect(page.getByText('We accept UPI, cards and cash.').last()).toBeVisible();
   await expect(page.getByText('Flow finished.')).toBeVisible();
 
+  if (process.env.SHOTS_DIR)
+    await page.screenshot({ path: `${process.env.SHOTS_DIR}/flow-editor-test-1280.png` });
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText(/v1 live/)).toBeVisible();
 

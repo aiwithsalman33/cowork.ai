@@ -79,7 +79,9 @@ export function Simulator({
   useEffect(() => {
     restart();
   }, [graph, fallback]);
-  useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [lines]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' });
+  }, [lines]);
 
   function send(input: { text: string; replyId?: string }) {
     if (!state) return;

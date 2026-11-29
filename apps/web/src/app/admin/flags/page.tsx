@@ -31,7 +31,7 @@ export default function AdminFlags() {
     <div className="max-w-4xl">
       <PageHeader
         title="Feature flags"
-        description="Turn features on or off globally, or limit them to specific plans."
+        description="Kill switches. Every feature is on for everyone unless you turn it off here or limit it to plans."
       />
       <Card className="mb-6 flex flex-col gap-2 p-4 sm:flex-row">
         <Input
@@ -64,7 +64,16 @@ export default function AdminFlags() {
                 aria-label={`Toggle ${f.key}`}
               />
               <div className="min-w-0 flex-1">
-                <code className="text-sm font-semibold">{f.key}</code>
+                <div className="flex items-center gap-2">
+                  <code className="text-sm font-semibold">{f.key}</code>
+                  <Badge variant={f.enabled ? 'success' : 'destructive'}>
+                    {f.enabled
+                      ? f.plans.length
+                        ? `On for ${f.plans.join(', ')}`
+                        : 'On for everyone'
+                      : 'Off for everyone'}
+                  </Badge>
+                </div>
                 <p className="text-xs text-muted-foreground">{f.description}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">

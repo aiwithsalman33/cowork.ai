@@ -11,7 +11,6 @@ import {
   CalendarCheck,
   ChevronsLeft,
   ChevronsRight,
-  Clock,
   CreditCard,
   Crown,
   FileText,
@@ -63,8 +62,7 @@ export interface NavItem {
 export const TENANT_NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Home' },
   { href: '/conversations', label: 'Conversations', icon: MessagesSquare, group: 'Inbox' },
-  { href: '/flows', label: 'Flows', icon: Workflow, group: 'Automation', feature: 'flows' },
-  { href: '/schedules', label: 'Schedules', icon: Clock },
+  { href: '/flows', label: 'Flows', icon: Workflow, group: 'Automation' },
   { href: '/agent', label: 'Agent', icon: Bot, group: 'AI Agent' },
   { href: '/knowledge', label: 'Knowledge', icon: BookOpen },
   { href: '/appointments', label: 'Appointments', icon: CalendarCheck, group: 'Customers' },

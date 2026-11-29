@@ -1,17 +1,19 @@
 'use client';
 import { useState } from 'react';
-import { Search } from 'lucide-react';
-import { SectionCard } from '@/components/ui/card';
+import { Search, Sparkles } from 'lucide-react';
+import type { ProductDTO } from '@cowork/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError, post } from '@/lib/api';
+import { ProductCard } from './catalogue-tab';
 
-type Hit = { documentName: string; heading: string | null; content: string };
+type Snippet = { documentName: string; heading: string | null; content: string };
+type TestRes = { snippets: Snippet[]; context: string | null; products: ProductDTO[] };
 
-/** Try a customer question and see which document excerpts the agent would get. */
+/** Ask a question and see exactly which snippets and products the AI would receive. */
 export function TestTab() {
   const [q, setQ] = useState('');
-  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [res, setRes] = useState<TestRes | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +23,7 @@ export function TestTab() {
     setBusy(true);
     setError(null);
     try {
-      setHits((await post<{ results: Hit[] }>('/knowledge/search', { query: q })).results);
+      setRes(await post<TestRes>('/knowledge/test', { query: q }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Search failed');
     } finally {
@@ -30,39 +32,59 @@ export function TestTab() {
   }
 
   return (
-    <SectionCard title="Test your knowledge" description="Type a question a customer might ask.">
-      <form onSubmit={run} className="flex gap-2">
+    <div className="grid gap-6">
+      <form onSubmit={run} className="flex max-w-2xl gap-2">
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Do you deliver on Sundays?"
+          placeholder="Ask like a customer: Do you deliver on Sundays?"
           maxLength={500}
           aria-label="Question"
         />
         <Button type="submit" loading={busy}>
-          <Search /> Search
+          <Search /> Test
         </Button>
       </form>
-      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
-      {hits && (
-        <div className="mt-5 space-y-3">
-          {hits.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nothing found in your documents. The agent will use your Business info only.
-            </p>
-          ) : (
-            hits.map((h, i) => (
-              <div key={i} className="rounded-lg border p-3 text-sm">
-                <div className="mb-1 text-xs font-semibold text-primary">
-                  {h.documentName}
-                  {h.heading ? ` · ${h.heading}` : ''}
-                </div>
-                <p className="line-clamp-5 whitespace-pre-wrap text-muted-foreground">{h.content}</p>
+      {error && <p className="text-sm text-danger">{error}</p>}
+      {res && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section>
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+              <Sparkles className="h-4 w-4 text-primary" />
+              {`Information the AI receives (${res.snippets.length})`}
+            </h3>
+            {res.snippets.length ? (
+              <div className="space-y-3">
+                {res.snippets.map((h, i) => (
+                  <div key={i} className="rounded-2xl border bg-surface p-4 text-sm">
+                    <div className="mb-1 text-xs font-semibold text-primary">
+                      {h.documentName}
+                      {h.heading ? ` · ${h.heading}` : ''}
+                    </div>
+                    <p className="line-clamp-6 whitespace-pre-wrap text-muted-foreground">{h.content}</p>
+                  </div>
+                ))}
               </div>
-            ))
-          )}
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Nothing matched. The AI will use Business info only.
+              </p>
+            )}
+          </section>
+          <section>
+            <h3 className="mb-3 text-sm font-semibold">Products it can quote ({res.products.length})</h3>
+            {res.products.length ? (
+              <div className="grid gap-3">
+                {res.products.slice(0, 6).map((p) => (
+                  <ProductCard key={`${p.sku ?? ''}-${p.name}`} p={p} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No products matched.</p>
+            )}
+          </section>
         </div>
       )}
-    </SectionCard>
+    </div>
   );
 }

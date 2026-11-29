@@ -162,13 +162,19 @@ export interface KnowledgeDocumentDTO {
   charCount: number;
   chunkCount: number;
   enabled: boolean;
+  sourceKind: 'FILE' | 'SHEET_FILE' | 'GOOGLE_SHEET' | 'PUBLIC_SHEET';
+  /** linked sheet URL (Google / public sheets) */
+  sourceUrl: string | null;
+  rowCount: number | null;
+  autoSync: boolean;
+  lastSyncedAt: string | null;
   createdAt: string;
 }
 
 export interface ProductSourceDTO {
   id: string;
   name: string;
-  kind: 'GOOGLE_SHEET' | 'PUBLIC_CSV';
+  kind: 'GOOGLE_SHEET' | 'PUBLIC_CSV' | 'FILE_UPLOAD';
   url: string | null;
   tab: string | null;
   headerRow: number;

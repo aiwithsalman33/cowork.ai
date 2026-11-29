@@ -314,7 +314,7 @@ export const PRODUCT_FIELDS = [
 export type ProductField = (typeof PRODUCT_FIELDS)[number];
 export type ProductColumnMap = Partial<Record<ProductField, string>>;
 
-const columnMapSchema = z
+export const productColumnMapSchema = z
   .object(Object.fromEntries(PRODUCT_FIELDS.map((f) => [f, z.string().trim().max(100).optional()])))
   .refine(
     (m) => !!m.name,
@@ -345,7 +345,7 @@ export const productSourceSchema = z.intersection(
   z.object({
     name: z.string().trim().min(2).max(60),
     headerRow: z.number().int().min(1).max(20).default(1),
-    columnMap: columnMapSchema,
+    columnMap: productColumnMapSchema,
     autoSync: z.boolean().default(true),
   }),
 );
@@ -354,7 +354,7 @@ export type ProductSourceInput = z.infer<typeof productSourceSchema>;
 export const productSourcePatchSchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
   autoSync: z.boolean().optional(),
-  columnMap: columnMapSchema.optional(),
+  columnMap: productColumnMapSchema.optional(),
   headerRow: z.number().int().min(1).max(20).optional(),
 });
 
@@ -363,3 +363,52 @@ export const productSearchSchema = z.object({
   maxPrice: z.number().min(0).max(1e10).optional(),
   category: z.string().trim().max(100).optional(),
 });
+
+// ---------- Knowledge sources (v3) ----------
+export const KNOWLEDGE_PURPOSES = ['INFORMATION', 'PRODUCTS'] as const;
+export type KnowledgePurpose = (typeof KNOWLEDGE_PURPOSES)[number];
+
+/** Text fields sent with a spreadsheet upload (multipart). */
+export const spreadsheetUploadSchema = z.object({
+  purpose: z.enum(KNOWLEDGE_PURPOSES),
+  name: z.string().trim().min(1).max(200).optional(),
+  sheet: z.string().trim().max(100).optional(),
+  headerRow: z.coerce.number().int().min(1).max(20).default(1),
+  /** products only: JSON column map */
+  columnMap: z.string().max(4000).optional(),
+  /** products only: replace the rows of this existing file catalogue */
+  sourceId: z.string().max(40).optional(),
+});
+
+export const spreadsheetPreviewFieldsSchema = z.object({
+  sheet: z.string().trim().max(100).optional(),
+  headerRow: z.coerce.number().int().min(1).max(20).default(1),
+});
+
+/** A linked Google Sheet / public sheet used as Information (products use /products/sources). */
+export const knowledgeSheetSchema = z.intersection(
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('GOOGLE_SHEET'),
+      sheet: z.string().trim().min(10).max(500),
+      tab: z.string().trim().max(100).optional(),
+    }),
+    z.object({ kind: z.literal('PUBLIC_CSV'), url: z.string().trim().min(10).max(500) }),
+  ]),
+  z.object({
+    name: z.string().trim().min(1).max(200),
+    headerRow: z.number().int().min(1).max(20).default(1),
+    autoSync: z.boolean().default(true),
+  }),
+);
+
+export const knowledgeSourcePatchSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+    autoSync: z.boolean().optional(),
+  })
+  .refine(
+    (v) => v.enabled !== undefined || v.name !== undefined || v.autoSync !== undefined,
+    'Nothing to change',
+  );

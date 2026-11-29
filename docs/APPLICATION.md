@@ -379,6 +379,8 @@ Products (`product_sheets` flag): `ProductSource` (GOOGLE_SHEET via `readSheet`,
 
 Flows (`flows` flag): `Flow` (draft + published snapshot, version, trigger, priority, channelIds, fallbackPolicy), `FlowRun` (graph snapshot, vars, waiting/resumeAt, transitionSeq; partial unique index = one ACTIVE run per conversation), `FlowRunEvent` (timeline). Pure engine/validator/templates in `packages/shared/src/flow-*.ts`. `services/flows.ts#handleInboundFlows` runs in `processInbound` after Boss Mode and before the AI, under `pg_advisory_xact_lock(hashtext(conversationId))`, and sends after commit (`role SYSTEM`, `flowRunId`). The minute tick calls `tickFlows()` (resume waits, 24 h question timeout). Routes: `/api/flows` CRUD, `/validate`, `/publish`, PATCH enable/priority/channels (disable cancels runs), `/duplicate`, `/:id/runs`, `/runs/:runId`, `/templates`, and `/api/conversations/:id/flow` (+ `/start`, `/stop`, `/resume`).
 
+Leads: `GET /api/leads` (latest 200) and `GET /api/leads.csv` (all, UTF-8 BOM, cells starting with = + - @ prefixed with '). Page: `/leads`.
+
 Feature flags for v2 features: `flows`, `knowledge_docs`, `product_sheets` — created OFF in production and ON in development/tests (a missing row behaves the same way); `/api/auth/me` returns them as `user.features`. Turn them on in Admin → Feature flags.
 
 ---

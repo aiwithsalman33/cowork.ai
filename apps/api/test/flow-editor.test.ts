@@ -13,7 +13,7 @@ import {
   removeNodes,
   undo,
   updateConfig,
-} from '../../web/src/lib/flow-editor.js';
+} from '@cowork/shared';
 
 const tpl = (id: string): FlowGraph => structuredClone(FLOW_TEMPLATES.find((t) => t.id === id)!.graph);
 

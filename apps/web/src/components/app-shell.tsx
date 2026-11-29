@@ -28,6 +28,7 @@ import {
   X,
   type LucideIcon,
   Workflow,
+  UserPlus,
 } from 'lucide-react';
 import type { MeDTO } from '@cowork/shared';
 import { Logo } from './brand';
@@ -67,6 +68,7 @@ export const TENANT_NAV: NavItem[] = [
   { href: '/agent', label: 'Agent', icon: Bot, group: 'AI Agent' },
   { href: '/knowledge', label: 'Knowledge', icon: BookOpen },
   { href: '/appointments', label: 'Appointments', icon: CalendarCheck, group: 'Customers' },
+  { href: '/leads', label: 'Leads', icon: UserPlus },
   { href: '/learning', label: 'Learning', icon: Brain },
   { href: '/integrations', label: 'Integrations', icon: Plug, group: 'Settings' },
   { href: '/billing', label: 'Billing', icon: CreditCard },

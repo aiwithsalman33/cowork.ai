@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Phase 6 — Polish
+
+- New Leads page (Customers → Leads) with search and CSV export (`GET /api/leads.csv`, formula-safe).
+- In-app docs: "Create your first flow", "Upload knowledge documents", "Connect your products sheet".
+- Pure flow editor helpers moved to `@cowork/shared` (tested with the engine).
+
 ### Phase 5 — Flow builder
 
 - `/flows`: list with status, on/off switch, 30-day run counts, templates and usage meter.

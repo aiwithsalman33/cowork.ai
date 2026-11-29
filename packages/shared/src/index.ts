@@ -7,3 +7,4 @@ export * from './brand.js';
 export * from './flows.js';
 export * from './flow-engine.js';
 export * from './flow-templates.js';
+export * from './flow-editor.js';

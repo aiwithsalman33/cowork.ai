@@ -254,7 +254,7 @@ model Channel {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversations Conversation[]
   schedules     Schedule[]
   waTemplates   WhatsAppTemplate[]
@@ -264,20 +264,20 @@ model Channel {
 }
 
 model Contact {
-  id           String   @id @default(cuid())
+  id           String      @id @default(cuid())
   userId       String
   channelType  ChannelType
   externalId   String
   name         String?
   phone        String?
-  profile      Json     @default("{}")
-  summary      String   @default("")
-  messageCount Int      @default(0)
+  profile      Json        @default("{}")
+  summary      String      @default("")
+  messageCount Int         @default(0)
   /// owner blocked this customer: messages are saved, the agent never replies (audit H2)
   blockedAt    DateTime?
-  firstSeenAt  DateTime @default(now())
-  lastSeenAt   DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  firstSeenAt  DateTime    @default(now())
+  lastSeenAt   DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversations Conversation[]
@@ -298,7 +298,9 @@ model Conversation {
   lastMessageAt   DateTime  @default(now())
   lastMessage     String?
   messageCount    Int       @default(0)
-  /** set by a flow human handoff: the AI stays quiet until then */
+  /**
+   * set by a flow human handoff: the AI stays quiet until then
+   */
   aiPausedUntil   DateTime?
   createdAt       DateTime  @default(now())
 
@@ -326,9 +328,13 @@ model Message {
   toolCalls      Json?
   error          String?
   replyToId      String?
-  /** set on messages sent by a flow (they do not count as AI replies) */
+  /**
+   * set on messages sent by a flow (they do not count as AI replies)
+   */
   flowRunId      String?
-  /** tapped button / list row id on inbound messages */
+  /**
+   * tapped button / list row id on inbound messages
+   */
   replyId        String?
   processedAt    DateTime?
   createdAt      DateTime      @default(now())
@@ -362,16 +368,16 @@ model Appointment {
 }
 
 model Lead {
-  id         String   @id @default(cuid())
-  userId     String
-  contactId  String?
-  name       String
-  phone      String?
-  email      String?
-  interest   String?
-  notes      String?
-  syncedToSheet Boolean @default(false)
-  createdAt  DateTime @default(now())
+  id            String   @id @default(cuid())
+  userId        String
+  contactId     String?
+  name          String
+  phone         String?
+  email         String?
+  interest      String?
+  notes         String?
+  syncedToSheet Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
@@ -539,30 +545,40 @@ model BillingEvent {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 }
 
-/** WhatsApp Business API message templates (synced from / created in Meta). */
+/**
+ * WhatsApp Business API message templates (synced from / created in Meta).
+ */
 model WhatsAppTemplate {
-  id          String   @id @default(cuid())
-  userId      String
-  channelId   String
-  metaId      String?
-  name        String
-  language    String
-  category    String
-  /** APPROVED | PENDING | REJECTED | PAUSED | DISABLED */
-  status      String
-  header      String?
-  body        String
-  footer      String?
-  /** number of {{n}} placeholders in the body */
-  variables   Int      @default(0)
-  components  Json     @default("[]")
-  /** the AI bot may send this template */
-  useInAi     Boolean  @default(true)
-  /** when the AI should use it (shown to the model) */
-  aiHint      String   @default("")
-  syncedAt    DateTime @default(now())
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(cuid())
+  userId     String
+  channelId  String
+  metaId     String?
+  name       String
+  language   String
+  category   String
+  /**
+   * APPROVED | PENDING | REJECTED | PAUSED | DISABLED
+   */
+  status     String
+  header     String?
+  body       String
+  footer     String?
+  /**
+   * number of {{n}} placeholders in the body
+   */
+  variables  Int      @default(0)
+  components Json     @default("[]")
+  /**
+   * the AI bot may send this template
+   */
+  useInAi    Boolean  @default(true)
+  /**
+   * when the AI should use it (shown to the model)
+   */
+  aiHint     String   @default("")
+  syncedAt   DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
@@ -571,14 +587,18 @@ model WhatsAppTemplate {
   @@index([userId])
 }
 
-/** Admin-edited plan details (Admin → Plans). Missing rows fall back to the defaults in code. */
+/**
+ * Admin-edited plan details (Admin → Plans). Missing rows fall back to the defaults in code.
+ */
 model PlanSetting {
   plan      String   @id
   data      Json
   updatedAt DateTime @updatedAt
 }
 
-/** One Cashfree order = one paid plan period. */
+/**
+ * One Cashfree order = one paid plan period.
+ */
 model Payment {
   id           String    @id @default(cuid())
   userId       String
@@ -586,7 +606,9 @@ model Payment {
   plan         Plan
   amountInr    Int
   durationDays Int
-  /** CREATED | PAID | FAILED */
+  /**
+   * CREATED | PAID | FAILED
+   */
   status       String    @default("CREATED")
   cfPaymentId  String?
   error        String?
@@ -598,7 +620,9 @@ model Payment {
   @@index([userId, createdAt])
 }
 
-/** Google Docs the owner allowed the agent to read (audit C2). The agent sees nothing else in Drive. */
+/**
+ * Google Docs the owner allowed the agent to read (audit C2). The agent sees nothing else in Drive.
+ */
 model AgentDoc {
   id        String   @id @default(cuid())
   userId    String
@@ -613,11 +637,15 @@ model AgentDoc {
   @@index([userId])
 }
 
-/** One AI model call (audit M4): cost, latency and failures per tenant and feature. */
+/**
+ * One AI model call (audit M4): cost, latency and failures per tenant and feature.
+ */
 model UsageEvent {
   id            String   @id @default(cuid())
   userId        String
-  /** agent_reply | memory | skill_creator | boss | key_test */
+  /**
+   * agent_reply | memory | skill_creator | boss | key_test
+   */
   feature       String
   provider      String
   model         String
@@ -635,27 +663,52 @@ model UsageEvent {
   @@index([userId, createdAt])
 }
 
+enum KnowledgeSourceKind {
+  FILE
+  SHEET_FILE
+  GOOGLE_SHEET
+  PUBLIC_SHEET
+}
+
 enum KnowledgeDocStatus {
   PROCESSING
   READY
   FAILED
 }
 
-/** An uploaded knowledge file (PDF/DOCX/TXT/MD). Only the extracted text chunks are kept, never the file. */
+/**
+ * An uploaded knowledge file (PDF/DOCX/TXT/MD). Only the extracted text chunks are kept, never the file.
+ */
 model KnowledgeDocument {
-  id         String             @id @default(cuid())
-  userId     String
-  name       String
-  mimeType   String
-  sizeBytes  Int
-  status     KnowledgeDocStatus @default(PROCESSING)
-  error      String?
-  pages      Int?
-  charCount  Int                @default(0)
-  chunkCount Int                @default(0)
-  enabled    Boolean            @default(true)
-  createdAt  DateTime           @default(now())
-  updatedAt  DateTime           @updatedAt
+  id           String              @id @default(cuid())
+  userId       String
+  name         String
+  mimeType     String
+  sizeBytes    Int
+  status       KnowledgeDocStatus  @default(PROCESSING)
+  error        String?
+  pages        Int?
+  charCount    Int                 @default(0)
+  chunkCount   Int                 @default(0)
+  enabled      Boolean             @default(true)
+  /**
+   * where the text comes from (v3): an uploaded document, a spreadsheet file, or a linked sheet
+   */
+  sourceKind   KnowledgeSourceKind @default(FILE)
+  /**
+   * linked sheets: spreadsheet id or export URL; spreadsheet files: chosen sheet name
+   */
+  sourceRef    String?
+  /**
+   * linked sheets: tab name
+   */
+  sourceTab    String?
+  headerRow    Int                 @default(1)
+  rowCount     Int?
+  autoSync     Boolean             @default(true)
+  lastSyncedAt DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
   user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   chunks KnowledgeChunk[]
@@ -663,7 +716,9 @@ model KnowledgeDocument {
   @@index([userId, createdAt])
 }
 
-/** Searchable piece of a knowledge document; "tsv" is a generated tsvector column (migration SQL). */
+/**
+ * Searchable piece of a knowledge document; "tsv" is a generated tsvector column (migration SQL).
+ */
 model KnowledgeChunk {
   id         String   @id @default(cuid())
   userId     String
@@ -673,8 +728,8 @@ model KnowledgeChunk {
   content    String
   createdAt  DateTime @default(now())
 
-  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document KnowledgeDocument        @relation(fields: [documentId], references: [id], onDelete: Cascade)
   /// generated column, see migration 20261201100000_knowledge_documents
   tsv      Unsupported("tsvector")?
 
@@ -685,6 +740,7 @@ model KnowledgeChunk {
 enum ProductSourceKind {
   GOOGLE_SHEET
   PUBLIC_CSV
+  FILE_UPLOAD
 }
 
 enum ProductSourceStatus {
@@ -694,7 +750,9 @@ enum ProductSourceStatus {
   FAILED
 }
 
-/** A product catalogue: a Google Sheet (owner's Google connection) or a public Google Sheets CSV link. */
+/**
+ * A product catalogue: a Google Sheet (owner's Google connection) or a public Google Sheets CSV link.
+ */
 model ProductSource {
   id            String              @id @default(cuid())
   userId        String
@@ -703,9 +761,13 @@ model ProductSource {
   spreadsheetId String?
   tab           String?
   csvUrl        String?
-  /** 1-based row number that holds the column titles */
+  /**
+   * 1-based row number that holds the column titles
+   */
   headerRow     Int                 @default(1)
-  /** { name: "Product", price: "MRP", ... } column titles per field */
+  /**
+   * { name: "Product", price: "MRP", ... } column titles per field
+   */
   columnMap     Json
   status        ProductSourceStatus @default(PENDING)
   lastSyncedAt  DateTime?
@@ -720,7 +782,9 @@ model ProductSource {
   @@index([userId])
 }
 
-/** One product row synced from a ProductSource; "tsv" is a generated tsvector column (migration SQL). */
+/**
+ * One product row synced from a ProductSource; "tsv" is a generated tsvector column (migration SQL).
+ */
 model ProductItem {
   id          String   @id @default(cuid())
   userId      String
@@ -734,12 +798,14 @@ model ProductItem {
   category    String?
   description String?
   imageUrl    String?
-  /** the whole row as { column title: value } */
+  /**
+   * the whole row as { column title: value }
+   */
   data        Json
   updatedAt   DateTime @updatedAt
 
-  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  source ProductSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  user   User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source ProductSource            @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   /// generated column, see migration 20261202100000_product_sources
   tsv    Unsupported("tsvector")?
 
@@ -770,7 +836,9 @@ enum FlowRunStatus {
   FAILED
 }
 
-/** A chat flow (buttons, lists, questions). Runs use the published snapshot of their version. */
+/**
+ * A chat flow (buttons, lists, questions). Runs use the published snapshot of their version.
+ */
 model Flow {
   id               String      @id @default(cuid())
   userId           String
@@ -778,7 +846,9 @@ model Flow {
   description      String      @default("")
   enabled          Boolean     @default(false)
   status           FlowStatus  @default(DRAFT)
-  /** empty = every channel */
+  /**
+   * empty = every channel
+   */
   channelIds       String[]    @default([])
   triggerType      FlowTrigger @default(KEYWORD)
   triggerConfig    Json
@@ -802,7 +872,9 @@ model FlowRun {
   userId         String
   flowId         String
   flowVersion    Int
-  /** the published graph this run follows */
+  /**
+   * the published graph this run follows
+   */
   graph          Json
   conversationId String
   contactId      String

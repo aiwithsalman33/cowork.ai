@@ -246,48 +246,57 @@ export function mapRows(rows: string[][], headerRow: number, map: ProductColumnM
  * Pulls the rows and replaces the source's products (rows that disappeared are removed), capped at
  * the plan's productRows limit across all sources.
  */
-export async function syncProductSource(sourceId: string) {
-  const src = await prisma.productSource.findUnique({ where: { id: sourceId } });
-  if (!src) return;
+/** Room left under the plan's productRows limit for one source (other sources count too). */
+async function roomFor(src: ProductSource) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: src.userId }, select: { plan: true } });
   const { productRows } = plan(user.plan).limits;
+  const others = await prisma.productItem.count({ where: { userId: src.userId, sourceId: { not: src.id } } });
+  return Math.max(0, productRows - others);
+}
+
+/** Maps rows with the source's column map and replaces its products in one transaction. */
+export async function replaceProducts(src: ProductSource, rows: string[][]) {
+  const room = await roomFor(src);
+  const all = mapRows(rows, src.headerRow, src.columnMap as ProductColumnMap);
+  const items = all.slice(0, room);
+  await prisma.$transaction([
+    prisma.productItem.deleteMany({ where: { sourceId: src.id } }),
+    prisma.productItem.createMany({
+      data: items.map((p) => ({ ...p, price: p.price, userId: src.userId, sourceId: src.id })),
+    }),
+    prisma.productSource.update({
+      where: { id: src.id },
+      data: {
+        status: 'READY',
+        error:
+          all.length > items.length
+            ? `Only the first ${items.length} products were kept (plan limit).`
+            : null,
+        rowCount: items.length,
+        lastSyncedAt: new Date(),
+      },
+    }),
+  ]);
+  await logEvent(
+    src.userId,
+    'INFO',
+    'products.synced',
+    `Synced ${items.length} products from "${src.name}"`,
+    {
+      sourceId: src.id,
+      rows: items.length,
+    },
+  );
+}
+
+export async function syncProductSource(sourceId: string) {
+  const src = await prisma.productSource.findUnique({ where: { id: sourceId } });
+  if (!src || src.kind === 'FILE_UPLOAD') return;
   await prisma.productSource.update({ where: { id: src.id }, data: { status: 'SYNCING' } });
   try {
-    const others = await prisma.productItem.count({
-      where: { userId: src.userId, sourceId: { not: src.id } },
-    });
-    const room = Math.max(0, productRows - others);
+    const room = await roomFor(src);
     const rows = await readSourceRows(src.userId, src, Math.min(10_000, room) + src.headerRow + 50);
-    const all = mapRows(rows, src.headerRow, src.columnMap as ProductColumnMap);
-    const items = all.slice(0, room);
-    await prisma.$transaction([
-      prisma.productItem.deleteMany({ where: { sourceId: src.id } }),
-      prisma.productItem.createMany({
-        data: items.map((p) => ({ ...p, price: p.price, userId: src.userId, sourceId: src.id })),
-      }),
-      prisma.productSource.update({
-        where: { id: src.id },
-        data: {
-          status: 'READY',
-          error:
-            all.length > items.length
-              ? `Only the first ${items.length} products were kept (plan limit).`
-              : null,
-          rowCount: items.length,
-          lastSyncedAt: new Date(),
-        },
-      }),
-    ]);
-    await logEvent(
-      src.userId,
-      'INFO',
-      'products.synced',
-      `Synced ${items.length} products from "${src.name}"`,
-      {
-        sourceId: src.id,
-        rows: items.length,
-      },
-    );
+    await replaceProducts(src, rows);
   } catch (err) {
     const msg =
       err instanceof ProductSourceError
@@ -313,6 +322,7 @@ export async function dueProductSources(now = new Date(), batch = 5): Promise<st
   const rows = await prisma.productSource.findMany({
     where: {
       autoSync: true,
+      kind: { not: 'FILE_UPLOAD' },
       status: { not: 'SYNCING' },
       OR: [{ lastSyncedAt: null }, { lastSyncedAt: { lt: new Date(now.getTime() - 30 * 60_000) } }],
     },

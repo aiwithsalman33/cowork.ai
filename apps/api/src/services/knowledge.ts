@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db/client.js';
 import { logger } from '../lib/logger.js';
 import { logEvent } from './audit.js';
+import { parseTabular, rowsToText, SHEET_MAX_ROWS, TabularError, type TabularKind } from './tabular.js';
+import { ProductSourceError, readSourceRows, replaceProducts } from './products.js';
 
 export const KNOWLEDGE_MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_PAGES = 300;
@@ -126,65 +128,170 @@ export function chunkText(raw: string): Chunk[] {
   return chunks;
 }
 
+/** Parsing gives up after this long (pg-boss also expires the job at 120 s). */
+export const INGEST_TIMEOUT_MS = 120_000;
+
+function withTimeout<T>(p: Promise<T>, ms = INGEST_TIMEOUT_MS): Promise<T> {
+  let t: NodeJS.Timeout;
+  return Promise.race([
+    p.finally(() => clearTimeout(t)),
+    new Promise<T>((_, rej) => {
+      t = setTimeout(
+        () => rej(new KnowledgeError('Reading this file took too long. Try a smaller file.')),
+        ms,
+      );
+    }),
+  ]);
+}
+
+/** Chunks and stores text for a document, enforcing the per-file and plan character limits. */
+async function storeDocumentText(
+  doc: { id: string; userId: string; name: string },
+  text: string,
+  extra: { pages?: number | null; rowCount?: number | null; synced?: boolean } = {},
+) {
+  if (!text.trim()) throw new KnowledgeError('No text found in this file.');
+  if (text.length > MAX_CHARS)
+    throw new KnowledgeError(
+      `This source has ${text.length.toLocaleString('en-IN')} characters; the limit per source is ${MAX_CHARS.toLocaleString('en-IN')}.`,
+    );
+  const { knowledgeChars } = (await import('./plans.js')).plan(
+    (await prisma.user.findUniqueOrThrow({ where: { id: doc.userId }, select: { plan: true } })).plan,
+  ).limits;
+  const used = await prisma.knowledgeDocument.aggregate({
+    where: { userId: doc.userId, status: 'READY', id: { not: doc.id } },
+    _sum: { charCount: true },
+  });
+  if ((used._sum.charCount ?? 0) + text.length > knowledgeChars)
+    throw new KnowledgeError(
+      `Your plan allows ${knowledgeChars.toLocaleString('en-IN')} characters of knowledge in total. Delete a source or upgrade.`,
+    );
+  const chunks = chunkText(text);
+  await prisma.$transaction([
+    prisma.knowledgeChunk.deleteMany({ where: { documentId: doc.id } }),
+    prisma.knowledgeChunk.createMany({
+      data: chunks.map((c) => ({ ...c, userId: doc.userId, documentId: doc.id })),
+    }),
+    prisma.knowledgeDocument.update({
+      where: { id: doc.id },
+      data: {
+        status: 'READY',
+        error: null,
+        pages: extra.pages ?? null,
+        rowCount: extra.rowCount ?? null,
+        charCount: text.length,
+        chunkCount: chunks.length,
+        ...(extra.synced ? { lastSyncedAt: new Date() } : {}),
+      },
+    }),
+  ]);
+  await logEvent(doc.userId, 'INFO', 'knowledge.ingested', `Knowledge source "${doc.name}" is ready`, {
+    documentId: doc.id,
+    chunks: chunks.length,
+  });
+}
+
+async function failDocument(documentId: string, err: unknown, fallback: string) {
+  const known =
+    err instanceof KnowledgeError || err instanceof TabularError || err instanceof ProductSourceError;
+  if (!known) logger.warn({ err: (err as Error).message, documentId }, 'knowledge ingest failed');
+  await prisma.knowledgeDocument.update({
+    where: { id: documentId },
+    data: { status: 'FAILED', error: known ? (err as Error).message : fallback },
+  });
+}
+
+export type IngestKind = DocKind | TabularKind;
+
 /**
- * Background job: extract, chunk and store a document. The temp file is always deleted.
- * Document text is never logged.
+ * Background job: extract, chunk and store an uploaded file (a document, or a spreadsheet used as
+ * information: one "Header: value" block per row). The temp file is always deleted, and the text
+ * is never logged.
  */
-export async function ingestDocument(documentId: string, tempPath: string, kind: DocKind) {
+export async function ingestDocument(documentId: string, tempPath: string, kind: IngestKind) {
   try {
     const doc = await prisma.knowledgeDocument.findUnique({ where: { id: documentId } });
     if (!doc) return;
     try {
       const buf = await readFile(tempPath);
-      const { text, pages } = await extractText(buf, kind);
-      if (!text.trim()) throw new KnowledgeError('No text found in this file.');
-      if (text.length > MAX_CHARS)
-        throw new KnowledgeError(
-          `This file has ${text.length.toLocaleString('en-IN')} characters; the limit per file is ${MAX_CHARS.toLocaleString('en-IN')}.`,
-        );
-      const { knowledgeChars } = (await import('./plans.js')).plan(
-        (await prisma.user.findUniqueOrThrow({ where: { id: doc.userId }, select: { plan: true } })).plan,
-      ).limits;
-      const used = await prisma.knowledgeDocument.aggregate({
-        where: { userId: doc.userId, status: 'READY', id: { not: doc.id } },
-        _sum: { charCount: true },
-      });
-      if ((used._sum.charCount ?? 0) + text.length > knowledgeChars)
-        throw new KnowledgeError(
-          `Your plan allows ${knowledgeChars.toLocaleString('en-IN')} characters of documents in total. Delete a document or upgrade.`,
-        );
-      const chunks = chunkText(text);
-      await prisma.$transaction([
-        prisma.knowledgeChunk.deleteMany({ where: { documentId: doc.id } }),
-        prisma.knowledgeChunk.createMany({
-          data: chunks.map((c) => ({ ...c, userId: doc.userId, documentId: doc.id })),
-        }),
-        prisma.knowledgeDocument.update({
-          where: { id: doc.id },
-          data: {
-            status: 'READY',
-            error: null,
-            pages: pages ?? null,
-            charCount: text.length,
-            chunkCount: chunks.length,
-          },
-        }),
-      ]);
-      await logEvent(doc.userId, 'INFO', 'knowledge.ingested', `Document "${doc.name}" is ready`, {
-        documentId: doc.id,
-        chunks: chunks.length,
-      });
+      if (kind === 'csv' || kind === 'xlsx') {
+        const { rows } = await withTimeout(parseTabular(buf, kind, doc.sourceRef));
+        const { text, rowCount } = rowsToText(rows, doc.headerRow);
+        await storeDocumentText(doc, text, { rowCount });
+      } else {
+        const { text, pages } = await withTimeout(extractText(buf, kind));
+        await storeDocumentText(doc, text, { pages });
+      }
     } catch (err) {
-      const known = err instanceof KnowledgeError;
-      if (!known) logger.warn({ err: (err as Error).message, documentId }, 'knowledge ingest failed');
-      await prisma.knowledgeDocument.update({
-        where: { id: documentId },
-        data: {
-          status: 'FAILED',
-          error: known ? err.message : 'Could not read this file. Is it a valid document?',
-        },
+      await failDocument(documentId, err, 'Could not read this file. Is it a valid document?');
+    }
+  } finally {
+    await unlink(tempPath).catch(() => null);
+  }
+}
+
+/** Re-reads a linked Google Sheet / public sheet used as information into the same document. */
+export async function syncSheetDocument(documentId: string) {
+  const doc = await prisma.knowledgeDocument.findUnique({ where: { id: documentId } });
+  if (!doc || (doc.sourceKind !== 'GOOGLE_SHEET' && doc.sourceKind !== 'PUBLIC_SHEET') || !doc.sourceRef)
+    return;
+  try {
+    const rows = await withTimeout(
+      readSourceRows(
+        doc.userId,
+        doc.sourceKind === 'PUBLIC_SHEET'
+          ? { kind: 'PUBLIC_CSV', csvUrl: doc.sourceRef, spreadsheetId: null, tab: null }
+          : { kind: 'GOOGLE_SHEET', spreadsheetId: doc.sourceRef, tab: doc.sourceTab, csvUrl: null },
+        SHEET_MAX_ROWS + doc.headerRow,
+      ),
+    );
+    const { text, rowCount } = rowsToText(rows, doc.headerRow);
+    await storeDocumentText(doc, text, { rowCount, synced: true });
+  } catch (err) {
+    await failDocument(
+      documentId,
+      err,
+      'Could not read the sheet. Check that Google is still connected and the sheet exists.',
+    );
+    await prisma.knowledgeDocument.update({ where: { id: documentId }, data: { lastSyncedAt: new Date() } });
+  }
+}
+
+/** Linked information sheets not synced for 30 minutes (minute tick, a few at a time). */
+export async function dueSheetDocuments(now = new Date(), batch = 5): Promise<string[]> {
+  const rows = await prisma.knowledgeDocument.findMany({
+    where: {
+      sourceKind: { in: ['GOOGLE_SHEET', 'PUBLIC_SHEET'] },
+      autoSync: true,
+      status: { not: 'PROCESSING' },
+      OR: [{ lastSyncedAt: null }, { lastSyncedAt: { lt: new Date(now.getTime() - 30 * 60_000) } }],
+    },
+    select: { id: true },
+    orderBy: { lastSyncedAt: { sort: 'asc', nulls: 'first' } },
+    take: batch,
+  });
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Products from an uploaded CSV/XLSX (ProductSource kind FILE_UPLOAD): parse, map with the saved
+ * column map and replace the source's rows in one transaction. The temp file is always deleted.
+ */
+export async function ingestProductFile(sourceId: string, tempPath: string, kind: TabularKind) {
+  try {
+    const src = await prisma.productSource.findUnique({ where: { id: sourceId } });
+    if (!src) return;
+    try {
+      const buf = await readFile(tempPath);
+      const { rows } = await withTimeout(parseTabular(buf, kind, src.tab));
+      await replaceProducts(src, rows);
+    } catch (err) {
+      const known = err instanceof TabularError || err instanceof KnowledgeError;
+      if (!known) logger.warn({ err: (err as Error).message, sourceId }, 'product file ingest failed');
+      await prisma.productSource.update({
+        where: { id: sourceId },
+        data: { status: 'FAILED', error: known ? (err as Error).message : 'Could not read this file.' },
       });
-      // known failures are final; unknown ones are not retried either (the file is gone)
     }
   } finally {
     await unlink(tempPath).catch(() => null);

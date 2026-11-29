@@ -57,7 +57,7 @@ function allowManualSync(sourceId: string) {
 
 type Target = { kind: 'GOOGLE_SHEET'; sheet: string; tab?: string } | { kind: 'PUBLIC_CSV'; url: string };
 
-async function resolveTarget(userId: string, t: Target) {
+export async function resolveTarget(userId: string, t: Target) {
   try {
     if (t.kind === 'PUBLIC_CSV')
       return { kind: t.kind, csvUrl: publicCsvUrl(t.url), spreadsheetId: null, tab: null };

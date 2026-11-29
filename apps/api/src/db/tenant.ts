@@ -23,6 +23,8 @@ export const TENANT_MODELS = new Set<string>([
   'UsageEvent',
   'KnowledgeDocument',
   'KnowledgeChunk',
+  'ProductSource',
+  'ProductItem',
 ]);
 
 const WHERE_OPS = new Set([

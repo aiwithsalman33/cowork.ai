@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Phase 3 — Products from Google Sheets
+
+- Knowledge → Products: connect a Google Sheet (via the Google connection) or a public Google Sheets link, preview 10 rows, map columns (auto-guessed), sync on save, every 30 minutes, or with "Sync now" (6/hour).
+- Prices like "₹1,299" are parsed; stock 0 is "out of stock". The agent gets `search_products` and `get_product` and a rule to quote prices exactly, only when the tenant has products.
+- Plan limits: product catalogues (1/2/5) and product rows (500/2,000/10,000).
+
 ### Phase 2 — Knowledge documents
 
 - Upload PDF, DOCX, TXT or Markdown files (10 MB, detected by content; old `.doc` is refused). A background job extracts the text, splits it into sections and indexes it with PostgreSQL full-text search. The original file is not kept.

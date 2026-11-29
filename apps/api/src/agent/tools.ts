@@ -12,6 +12,7 @@ import {
 } from '../integrations/google.js';
 import { logEvent } from '../services/audit.js';
 import { searchKnowledge } from '../services/knowledge.js';
+import { getProduct, searchProducts } from '../services/products.js';
 
 export interface SheetRef {
   id: string;
@@ -40,6 +41,8 @@ export interface ToolContext {
   sheets: SheetRef[];
   /** the tenant has enabled, ready knowledge documents (and the knowledge_docs flag is on) */
   knowledge?: boolean;
+  /** the tenant has synced products (and the product_sheets flag is on) */
+  products?: boolean;
 }
 
 export const TOOL_DEFS: Record<ToolName, ToolDef> = {
@@ -146,6 +149,29 @@ export const TOOL_DEFS: Record<ToolName, ToolDef> = {
       required: ['query'],
     },
   },
+  search_products: {
+    name: 'search_products',
+    description:
+      "Search the business's product catalogue. Returns up to 10 products with exact name, price, stock and SKU.",
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Product words, e.g. "red cotton saree"' },
+        max_price: { type: 'number', description: 'Optional highest price' },
+        category: { type: 'string', description: 'Optional category' },
+      },
+      required: ['query'],
+    },
+  },
+  get_product: {
+    name: 'get_product',
+    description: 'Get one product by its SKU or exact name.',
+    parameters: {
+      type: 'object',
+      properties: { sku_or_name: { type: 'string', description: 'SKU or product name' } },
+      required: ['sku_or_name'],
+    },
+  },
 };
 
 /** Which Google service a tool needs (null = works without Google). */
@@ -158,17 +184,23 @@ const REQUIRES: Record<ToolName, Toolkit | null> = {
   read_doc: 'googledocs',
   read_sheet: 'googlesheets',
   search_knowledge: null,
+  search_products: null,
+  get_product: null,
 };
 
 export function availableTools(
   requested: Set<ToolName>,
-  ctx: Pick<ToolContext, 'google' | 'sheets' | 'docs' | 'knowledge'>,
+  ctx: Pick<ToolContext, 'google' | 'sheets' | 'docs' | 'knowledge' | 'products'>,
 ): ToolName[] {
   const tools = new Set(requested);
   // Lookup sheets are always usable once added in Agent Config — no skill needed.
   if (ctx.sheets.some((s) => s.purpose === 'LOOKUP')) tools.add('read_sheet');
   if (ctx.knowledge) tools.add('search_knowledge');
   else tools.delete('search_knowledge');
+  for (const t of ['search_products', 'get_product'] as const) {
+    if (ctx.products) tools.add(t);
+    else tools.delete(t);
+  }
   return [...tools].filter((t) => {
     const need = REQUIRES[t];
     if (t === 'read_sheet' && !ctx.sheets.some((s) => s.purpose === 'LOOKUP')) return false;
@@ -404,6 +436,20 @@ const EXECUTORS: Record<
       ok: true,
       results: hits.map((h) => ({ document: h.documentName, heading: h.heading, text: h.content })),
     };
+  },
+  search_products: async (args, ctx) => {
+    const maxPrice = typeof args.max_price === 'number' ? args.max_price : null;
+    const products = await searchProducts(
+      ctx.userId,
+      str(args.query),
+      { maxPrice, category: str(args.category) },
+      10,
+    );
+    return { ok: true, products };
+  },
+  get_product: async (args, ctx) => {
+    const product = await getProduct(ctx.userId, str(args.sku_or_name));
+    return product ? { ok: true, product } : { ok: false, error: 'No product with that SKU or name.' };
   },
 };
 

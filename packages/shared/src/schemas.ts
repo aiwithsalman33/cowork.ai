@@ -99,6 +99,8 @@ export const TOOL_NAMES = [
   'read_doc',
   'read_sheet',
   'search_knowledge',
+  'search_products',
+  'get_product',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -309,3 +311,67 @@ export const knowledgeDocPatchSchema = z
   })
   .refine((v) => v.enabled !== undefined || v.name !== undefined, 'Nothing to change');
 export const knowledgeSearchSchema = z.object({ query: z.string().trim().min(1).max(500) });
+
+// ---------- Products (Features v2 Phase 3) ----------
+export const PRODUCT_FIELDS = [
+  'name',
+  'price',
+  'currency',
+  'sku',
+  'stock',
+  'category',
+  'description',
+  'imageUrl',
+] as const;
+export type ProductField = (typeof PRODUCT_FIELDS)[number];
+export type ProductColumnMap = Partial<Record<ProductField, string>>;
+
+const columnMapSchema = z
+  .object(Object.fromEntries(PRODUCT_FIELDS.map((f) => [f, z.string().trim().max(100).optional()])))
+  .refine(
+    (m) => !!m.name,
+    'Choose the column with the product name',
+  ) as unknown as z.ZodType<ProductColumnMap>;
+
+const productSourceTarget = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('GOOGLE_SHEET'),
+    /** Google Sheets link or id (owner's Google connection) */
+    sheet: z.string().trim().min(10).max(500),
+    tab: z.string().trim().max(100).optional(),
+  }),
+  z.object({
+    kind: z.literal('PUBLIC_CSV'),
+    /** public docs.google.com/spreadsheets link */
+    url: z.string().trim().min(10).max(500),
+  }),
+]);
+
+export const productPreviewSchema = z.intersection(
+  productSourceTarget,
+  z.object({ headerRow: z.number().int().min(1).max(20).default(1) }),
+);
+
+export const productSourceSchema = z.intersection(
+  productSourceTarget,
+  z.object({
+    name: z.string().trim().min(2).max(60),
+    headerRow: z.number().int().min(1).max(20).default(1),
+    columnMap: columnMapSchema,
+    autoSync: z.boolean().default(true),
+  }),
+);
+export type ProductSourceInput = z.infer<typeof productSourceSchema>;
+
+export const productSourcePatchSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  autoSync: z.boolean().optional(),
+  columnMap: columnMapSchema.optional(),
+  headerRow: z.number().int().min(1).max(20).optional(),
+});
+
+export const productSearchSchema = z.object({
+  query: z.string().trim().max(300).default(''),
+  maxPrice: z.number().min(0).max(1e10).optional(),
+  category: z.string().trim().max(100).optional(),
+});

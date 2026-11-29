@@ -275,6 +275,8 @@ model Contact {
   messageCount Int         @default(0)
   /// owner blocked this customer: messages are saved, the agent never replies (audit H2)
   blockedAt    DateTime?
+  /// labels set by flows (Tag contact) or the owner
+  tags         String[]    @default([])
   firstSeenAt  DateTime    @default(now())
   lastSeenAt   DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
@@ -858,6 +860,8 @@ model Flow {
   publishedVersion Int         @default(0)
   publishedAt      DateTime?
   fallbackPolicy   String      @default("reprompt")
+  /// { maxReprompts, onExhaust, timeoutHours } (v3, wacrm-style policy)
+  fallbackConfig   Json?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 

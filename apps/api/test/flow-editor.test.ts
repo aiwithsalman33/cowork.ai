@@ -37,7 +37,7 @@ describe('flow editor state', () => {
   });
 
   it('undo / redo walk the history, and a new commit clears redo', () => {
-    let s = initEditor(tpl('faq_menu'));
+    let s = initEditor(tpl('faq_bot'));
     const original = s.graph;
     s = commit(s, addNode(s.graph, 'wait', { x: 0, y: 0 }).graph);
     s = commit(s, updateConfig(s.graph, 'wait', { minutes: 5, next: null }));
@@ -69,7 +69,7 @@ describe('flow editor state', () => {
     const g = autoLayout(tpl('welcome_menu'));
     const y = (k: string) => g.nodes.find((n) => n.key === k)!.position.y;
     expect(y('start')).toBeLessThan(y('menu'));
-    expect(y('menu')).toBeLessThan(y('hours'));
+    expect(y('menu')).toBeLessThan(y('team'));
     expect(flowVariables(tpl('lead_capture'))).toEqual(
       expect.arrayContaining(['name', 'phone', 'last_choice']),
     );

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { AppShell, ShellLoading, ShellUnavailable, TENANT_NAV } from '@/components/app-shell';
 import { ApiError } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
@@ -10,6 +10,9 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
   const { data: me, isLoading, error, refetch } = useMe();
   const signedOut = error instanceof ApiError && (error.status === 401 || error.status === 403);
   const router = useRouter();
+  const pathname = usePathname();
+  // the flow editor is full-bleed: no sidebar while editing
+  const fullBleed = /^\/flows\/[^/]+$/.test(pathname ?? '');
 
   useEffect(() => {
     if (signedOut)
@@ -19,6 +22,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
   if (error && !me && !signedOut) return <ShellUnavailable onRetry={() => void refetch()} />;
   if (isLoading || !me) return <ShellLoading />;
   if (!me.approved) return <PendingApproval me={me} />;
+  if (fullBleed) return <>{children}</>;
   return (
     <AppShell me={me} nav={TENANT_NAV}>
       {children}

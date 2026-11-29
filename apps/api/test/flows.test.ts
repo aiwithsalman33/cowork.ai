@@ -128,10 +128,14 @@ describe('flows: pipeline', () => {
     await say(channel.id, 'not a phone');
     expect(tgSends().at(-1)!.text).toMatch(/Your phone number/);
     await say(channel.id, '+91 98765 43210');
-    expect(tgSends().at(-1)!.text).toBe('Got it, Ravi Kumar. We will call you soon.');
+    expect(tgSends().at(-1)!.text).toMatch(/email/);
+    await say(channel.id, 'Ravi@Example.com');
+    expect(tgSends().at(-1)!.text).toBe('Got it, Ravi Kumar. Our team will contact you soon.');
     const lead = await prisma.lead.findFirst({ where: { userId: s.userId } });
-    expect(lead).toMatchObject({ name: 'Ravi Kumar', phone: '919876543210' });
-    expect((await runOf(s.userId))!.status).toBe('COMPLETED');
+    expect(lead).toMatchObject({ name: 'Ravi Kumar', phone: '919876543210', email: 'ravi@example.com' });
+    expect((await runOf(s.userId))!.status).toBe('HANDED_OFF');
+    // Tag contact node: the contact got the "lead" tag
+    expect((await prisma.contact.findFirstOrThrow({ where: { userId: s.userId } })).tags).toEqual(['lead']);
     expect(sent.some((x) => /openai/.test(x.url))).toBe(false);
     // flow messages are SYSTEM + flowRunId, not AI replies
     const out = await prisma.message.findMany({ where: { userId: s.userId, direction: 'OUT' } });
@@ -148,12 +152,16 @@ describe('flows: pipeline', () => {
       (menu.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard
         .flat()
         .map((b) => b.callback_data),
-    ).toEqual(['prices', 'hours', 'talk']);
-    await tap(channel.id, 'hours', 'Opening hours');
-    expect(tgSends().at(-1)!.text).toMatch(/Mon–Sat/);
+    ).toEqual(['existing', 'new']);
+    await tap(channel.id, 'new', 'New customer');
     expect(sent.some((x) => /answerCallbackQuery/.test(x.url))).toBe(true);
-    const inbound = await prisma.message.findFirst({ where: { userId: s.userId, replyId: 'hours' } });
-    expect(inbound?.content).toBe('Opening hours');
+    const inbound = await prisma.message.findFirst({ where: { userId: s.userId, replyId: 'new' } });
+    expect(inbound?.content).toBe('New customer');
+    // ai_agent node: the AI answers the tap, and the contact was tagged
+    expect(tgSends().at(-1)!.text).toBe('AI answer');
+    expect((await prisma.contact.findFirstOrThrow({ where: { userId: s.userId } })).tags).toEqual([
+      'new customer',
+    ]);
 
     // a new FIRST_MESSAGE does not re-trigger; the AI answers
     await say(channel.id, 'thanks');
@@ -359,13 +367,13 @@ describe('flows: API', () => {
   it('starts a flow manually from a conversation', async () => {
     const { s, channel } = await tenant();
     await say(channel.id, 'hello'); // AI answers, creates the conversation
-    const f = (await call(s, 'POST', '/api/flows', { name: 'Manual', template: 'faq_menu' })).json().flow;
+    const f = (await call(s, 'POST', '/api/flows', { name: 'Manual', template: 'faq_bot' })).json().flow;
     await call(s, 'PUT', `/api/flows/${f.id}`, { triggerType: 'MANUAL' });
     await call(s, 'POST', `/api/flows/${f.id}/publish`);
     const convo = await prisma.conversation.findFirstOrThrow({ where: { userId: s.userId } });
     const r = await call(s, 'POST', `/api/conversations/${convo.id}/flow/start`, { flowId: f.id });
     expect(r.statusCode).toBe(200);
-    expect(tgSends().at(-1)!.text).toBe('Pick a question:');
+    expect(tgSends().at(-1)!.text).toBe('What can I help you with?');
     const runs = (await call(s, 'GET', `/api/flows/${f.id}/runs`)).json();
     expect(runs.runs).toHaveLength(1);
     expect(runs.nodeStats.list).toBe(1);

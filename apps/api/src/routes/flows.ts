@@ -9,6 +9,8 @@ import {
   flowStartSchema,
   flowUpdateSchema,
   validateFlow,
+  validateFlowForActivation,
+  resolveFallback,
   type FallbackPolicy,
   type FlowDTO,
   type FlowGraph,
@@ -29,8 +31,9 @@ import {
 import { prisma } from '../db/client.js';
 
 type Stats = FlowDTO['stats'];
+const EMPTY_STATS: Stats = { runs30d: 0, completed30d: 0, handedOff30d: 0, active: 0, lastRunAt: null };
 
-function toDTO(f: Flow, stats: Stats = { runs30d: 0, completed30d: 0, active: 0 }): FlowDTO {
+function toDTO(f: Flow, stats: Stats = EMPTY_STATS): FlowDTO {
   return {
     id: f.id,
     name: f.name,
@@ -45,6 +48,11 @@ function toDTO(f: Flow, stats: Stats = { runs30d: 0, completed30d: 0, active: 0 
     publishedVersion: f.publishedVersion,
     publishedAt: f.publishedAt?.toISOString() ?? null,
     fallbackPolicy: f.fallbackPolicy as FallbackPolicy,
+    fallbackConfig: (({ maxReprompts, onExhaust, timeoutHours }) => ({
+      maxReprompts,
+      onExhaust,
+      timeoutHours,
+    }))(resolveFallback(f.fallbackPolicy, f.fallbackConfig)),
     hasUnpublishedChanges: !f.published || JSON.stringify(f.published) !== JSON.stringify(f.draft),
     stats,
     createdAt: f.createdAt.toISOString(),
@@ -60,12 +68,22 @@ async function statsFor(userId: string, flowIds: string[]): Promise<Map<string, 
     _count: { _all: true },
   });
   const out = new Map<string, Stats>();
-  for (const id of flowIds) out.set(id, { runs30d: 0, completed30d: 0, active: 0 });
+  for (const id of flowIds) out.set(id, { ...EMPTY_STATS });
   for (const r of rows) {
     const s = out.get(r.flowId)!;
     s.runs30d += r._count._all;
     if (r.status === 'COMPLETED') s.completed30d += r._count._all;
     if (r.status === 'ACTIVE') s.active += r._count._all;
+    if (r.status === 'HANDED_OFF' || r.status === 'AI_HANDOFF') s.handedOff30d += r._count._all;
+  }
+  const last = await prisma.flowRun.groupBy({
+    by: ['flowId'],
+    where: { userId, flowId: { in: flowIds } },
+    _max: { startedAt: true },
+  });
+  for (const l of last) {
+    const s = out.get(l.flowId);
+    if (s) s.lastRunAt = l._max.startedAt?.toISOString() ?? null;
   }
   return out;
 }
@@ -147,6 +165,9 @@ export async function flowRoutes(app: FastifyInstance) {
       data: {
         ...input,
         triggerConfig: input.triggerConfig as object | undefined,
+        fallbackConfig: input.fallbackConfig
+          ? ({ ...((f.fallbackConfig as object | null) ?? {}), ...input.fallbackConfig } as object)
+          : undefined,
         draft: input.draft as object | undefined,
       },
     });
@@ -163,11 +184,19 @@ export async function flowRoutes(app: FastifyInstance) {
   app.post('/flows/:id/publish', async (req) => {
     const f = await find(req);
     const graph = parse(flowGraphSchema, f.draft);
-    const issues = validateFlow(graph);
-    if (issues.some((i) => i.level === 'error'))
-      throw badRequest('Fix the errors before publishing', { issues });
-    if (f.triggerType === 'KEYWORD' && !(f.triggerConfig as unknown as TriggerConfig).keywords.length)
-      throw badRequest('Add at least one keyword, or choose another trigger');
+    const issues = validateFlowForActivation(
+      {
+        name: f.name,
+        triggerType: f.triggerType,
+        triggerConfig: f.triggerConfig as unknown as TriggerConfig,
+      },
+      graph,
+    );
+    const firstError = issues.find((i) => i.level === 'error');
+    if (firstError)
+      throw badRequest(firstError.nodeKey ? 'Fix the errors before publishing' : firstError.message, {
+        issues,
+      });
     const updated = await req.db.flow.update({
       where: { id: f.id },
       data: {
@@ -210,6 +239,7 @@ export async function flowRoutes(app: FastifyInstance) {
         priority: f.priority,
         channelIds: f.channelIds,
         fallbackPolicy: f.fallbackPolicy,
+        fallbackConfig: f.fallbackConfig ?? undefined,
       },
     });
     reply.code(201);
@@ -302,6 +332,12 @@ export async function flowRoutes(app: FastifyInstance) {
         status: run.status,
         currentNodeKey: run.currentNodeKey,
         startedAt: run.startedAt.toISOString(),
+        /** variables collected so far (shown in the inbox side panel) */
+        vars: Object.fromEntries(
+          Object.entries((run.vars ?? {}) as Record<string, string>)
+            .filter(([, v]) => v !== '')
+            .slice(0, 30),
+        ),
         flow,
       },
       aiPausedUntil: convo?.aiPausedUntil?.toISOString() ?? null,

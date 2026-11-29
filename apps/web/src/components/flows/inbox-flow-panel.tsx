@@ -16,6 +16,7 @@ type Panel = {
     status: string;
     currentNodeKey: string | null;
     startedAt: string;
+    vars?: Record<string, string>;
     flow: { id: string; name: string } | null;
   } | null;
   aiPausedUntil: string | null;
@@ -67,6 +68,16 @@ export function InboxFlowPanel({ conversationId }: { conversationId: string }) {
           </div>
           {data.run.currentNodeKey && (
             <div className="text-xs text-muted-foreground">At step {data.run.currentNodeKey}</div>
+          )}
+          {data.run.vars && Object.keys(data.run.vars).length > 0 && (
+            <dl className="grid gap-1 rounded-lg bg-surface-muted p-2 text-xs">
+              {Object.entries(data.run.vars).map(([k, v]) => (
+                <div key={k} className="flex gap-2">
+                  <dt className="w-24 shrink-0 truncate font-mono text-muted-foreground">{k}</dt>
+                  <dd className="min-w-0 truncate">{v}</dd>
+                </div>
+              ))}
+            </dl>
           )}
           <div className="flex gap-2">
             {data.run.status === 'PAUSED_BY_OWNER' && (

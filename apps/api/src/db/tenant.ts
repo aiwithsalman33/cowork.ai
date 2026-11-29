@@ -25,6 +25,9 @@ export const TENANT_MODELS = new Set<string>([
   'KnowledgeChunk',
   'ProductSource',
   'ProductItem',
+  'Flow',
+  'FlowRun',
+  'FlowRunEvent',
 ]);
 
 const WHERE_OPS = new Set([

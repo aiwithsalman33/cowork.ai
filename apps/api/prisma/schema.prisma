@@ -130,6 +130,9 @@ model User {
   knowledgeChunks     KnowledgeChunk[]
   productSources      ProductSource[]
   productItems        ProductItem[]
+  flows               Flow[]
+  flowRuns            FlowRun[]
+  flowRunEvents       FlowRunEvent[]
   emailTokens         EmailToken[]
   integrationRequests IntegrationRequest[]
   schedules           Schedule[]
@@ -295,6 +298,8 @@ model Conversation {
   lastMessageAt   DateTime  @default(now())
   lastMessage     String?
   messageCount    Int       @default(0)
+  /** set by a flow human handoff: the AI stays quiet until then */
+  aiPausedUntil   DateTime?
   createdAt       DateTime  @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -321,6 +326,10 @@ model Message {
   toolCalls      Json?
   error          String?
   replyToId      String?
+  /** set on messages sent by a flow (they do not count as AI replies) */
+  flowRunId      String?
+  /** tapped button / list row id on inbound messages */
+  replyId        String?
   processedAt    DateTime?
   createdAt      DateTime      @default(now())
 
@@ -735,4 +744,101 @@ model ProductItem {
 
   @@index([userId])
   @@index([sourceId, rowIndex])
+}
+
+enum FlowStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum FlowTrigger {
+  KEYWORD
+  FIRST_MESSAGE
+  MANUAL
+  ANY_MESSAGE
+}
+
+enum FlowRunStatus {
+  ACTIVE
+  COMPLETED
+  HANDED_OFF
+  AI_HANDOFF
+  TIMED_OUT
+  PAUSED_BY_OWNER
+  CANCELLED
+  FAILED
+}
+
+/** A chat flow (buttons, lists, questions). Runs use the published snapshot of their version. */
+model Flow {
+  id               String      @id @default(cuid())
+  userId           String
+  name             String
+  description      String      @default("")
+  enabled          Boolean     @default(false)
+  status           FlowStatus  @default(DRAFT)
+  /** empty = every channel */
+  channelIds       String[]    @default([])
+  triggerType      FlowTrigger @default(KEYWORD)
+  triggerConfig    Json
+  priority         Int         @default(100)
+  draft            Json
+  published        Json?
+  publishedVersion Int         @default(0)
+  publishedAt      DateTime?
+  fallbackPolicy   String      @default("reprompt")
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs FlowRun[]
+
+  @@index([userId, enabled])
+}
+
+model FlowRun {
+  id             String        @id @default(cuid())
+  userId         String
+  flowId         String
+  flowVersion    Int
+  /** the published graph this run follows */
+  graph          Json
+  conversationId String
+  contactId      String
+  channelId      String
+  status         FlowRunStatus @default(ACTIVE)
+  currentNodeKey String?
+  vars           Json          @default("{}")
+  repromptCount  Int           @default(0)
+  transitionSeq  Int           @default(0)
+  waiting        Boolean       @default(false)
+  waitingSince   DateTime?
+  resumeAt       DateTime?
+  startedAt      DateTime      @default(now())
+  endedAt        DateTime?
+  endReason      String?
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flow   Flow           @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  events FlowRunEvent[]
+
+  @@index([userId, startedAt])
+  @@index([flowId, startedAt])
+  @@index([conversationId, status])
+  @@index([status, resumeAt])
+}
+
+model FlowRunEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  runId     String
+  nodeKey   String?
+  type      String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  FlowRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, createdAt])
 }

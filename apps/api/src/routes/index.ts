@@ -12,6 +12,7 @@ import { adminRoutes } from './admin/index.js';
 import { publicRoutes } from './public.js';
 import { knowledgeRoutes } from './knowledge.js';
 import { productRoutes } from './products.js';
+import { flowRoutes } from './flows.js';
 
 /** Registers all tenant, admin and webhook routes. */
 export async function registerRoutes(app: FastifyInstance) {
@@ -24,6 +25,7 @@ export async function registerRoutes(app: FastifyInstance) {
   await app.register(integrationRoutes, { prefix: '/api' });
   await app.register(knowledgeRoutes, { prefix: '/api' });
   await app.register(productRoutes, { prefix: '/api' });
+  await app.register(flowRoutes, { prefix: '/api' });
   await app.register(billingRoutes, { prefix: '/api' });
   await app.register(publicRoutes, { prefix: '/api/public' });
   await app.register(adminRoutes, { prefix: '/api/admin' });

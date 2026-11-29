@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Phase 4 — Flows engine
+
+- Flows: chat flows with messages, buttons (1–3), lists (1–10), media, questions with validation, conditions, variables, lead saving, AI and human handoff, waits (1 min–24 h). Triggers: keyword, first message, any message, manual.
+- Runs follow the published version, one active run per conversation (database-enforced), serialised with an advisory lock; escape words (stop, menu, human); owner replies pause the run; questions time out after 24 h.
+- Native WhatsApp Cloud buttons/lists, Telegram inline keyboards, numbered menus on WhatsApp QR.
+- Flow messages don't count toward the AI reply limit and run even when a channel's AI switch is off.
+- Templates: Welcome menu, Lead capture, Appointment request, FAQ menu. Plan limit `flows` (1 / 5 / unlimited).
+
 ### Phase 3 — Products from Google Sheets
 
 - Knowledge → Products: connect a Google Sheet (via the Google connection) or a public Google Sheets link, preview 10 rows, map columns (auto-guessed), sync on save, every 30 minutes, or with "Sync now" (6/hour).

@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import {
   ArrowRight,
-  BrainCircuit,
+  BookOpen,
+  UserPlus,
+  Workflow,
   CheckCircle2,
-  Clock,
   Flag,
   IndianRupee,
   Languages,
@@ -12,10 +13,8 @@ import {
   Phone,
   Plus,
   ShieldCheck,
-  Sheet,
   Sparkles,
   X,
-  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { BRAND, whatsappLink } from '@cowork/shared';
@@ -28,46 +27,8 @@ import { ContactForm } from '@/components/landing/contact-form';
 const stats = [
   ['40+', 'AI skills'],
   ['7', 'AI providers'],
-  ['15 min', 'setup time'],
+  ['15 min', 'setup'],
   ['24/7', 'availability'],
-];
-
-const without = [
-  'Phone keeps buzzing at 10 PM with “are you open tomorrow?”',
-  'Hours every day typing the same price and timing answers',
-  'Customer asks on Sunday, you reply Monday — they already bought elsewhere',
-  'Leads scattered across chats, nobody follows up',
-  'Auto-replies that sound like a robot and answer nothing',
-];
-const withUs = [
-  'Replies in seconds, any hour, in the customer’s language',
-  'Answers prices, timings and stock straight from your Google Sheet',
-  'Books appointments into Google Calendar automatically',
-  'Every lead saved to your sheet with name, phone and need',
-  'You take over the chat anytime with one tap',
-];
-
-const pillars: { icon: LucideIcon; title: string; text: string }[] = [
-  {
-    icon: Zap,
-    title: 'Live in minutes',
-    text: 'Pick your skills, add your business details, connect WhatsApp or Telegram — done.',
-  },
-  {
-    icon: MessageCircle,
-    title: 'One brain, every chat',
-    text: 'WhatsApp Business API, WhatsApp QR and Telegram, all from one dashboard.',
-  },
-  {
-    icon: BrainCircuit,
-    title: 'Remembers customers',
-    text: 'Names, preferences and past orders — returning customers never repeat themselves.',
-  },
-  {
-    icon: Sheet,
-    title: 'Reads your Google Sheets',
-    text: 'Live price lists and stock, and every lead logged as a new row.',
-  },
 ];
 
 const providers = [
@@ -218,124 +179,365 @@ function SectionTitle({ title, sub, pill }: { title: string; sub?: string; pill?
   );
 }
 
+/** Hero illustration: a WhatsApp chat next to a mini flow canvas (HTML/CSS/SVG only). */
+function HeroVisual() {
+  return (
+    <div className="relative mx-auto w-full max-w-[520px]" aria-hidden>
+      <div className="absolute -left-2 top-10 hidden w-[230px] rounded-2xl border border-[#E6EEE9] bg-white p-3 shadow-xl sm:block">
+        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5E6E64]">
+          Flow · Welcome menu
+        </div>
+        <svg viewBox="0 0 206 210" className="w-full">
+          <defs>
+            <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r="0.8" fill="#d3e0d8" />
+            </pattern>
+          </defs>
+          <rect width="206" height="210" rx="10" fill="url(#dots)" />
+          <path
+            d="M103 44 V70 M103 108 C103 130 50 128 50 150 M103 108 C103 130 156 128 156 150"
+            stroke="#9fb5a6"
+            strokeWidth="1.5"
+            fill="none"
+          />
+          <rect x="58" y="14" width="90" height="30" rx="8" fill="#ecfdf3" stroke="#86efac" />
+          <text x="103" y="33" textAnchor="middle" fontSize="10" fontWeight="600" fill="#166534">
+            Start
+          </text>
+          <rect x="38" y="70" width="130" height="38" rx="8" fill="#f5f3ff" stroke="#c4b5fd" />
+          <text x="103" y="86" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#5b21b6">
+            Buttons
+          </text>
+          <text x="103" y="99" textAnchor="middle" fontSize="8" fill="#5E6E64">
+            Order · Menu · Talk
+          </text>
+          <rect x="8" y="150" width="84" height="34" rx="8" fill="#fffbeb" stroke="#fcd34d" />
+          <text x="50" y="171" textAnchor="middle" fontSize="9" fontWeight="600" fill="#92400e">
+            Question
+          </text>
+          <rect x="114" y="150" width="84" height="34" rx="8" fill="#ecfdf3" stroke="#86efac" />
+          <text x="156" y="171" textAnchor="middle" fontSize="9" fontWeight="600" fill="#166534">
+            AI agent
+          </text>
+        </svg>
+      </div>
+      <div className="ml-auto w-full max-w-[330px] overflow-hidden rounded-[30px] border-[7px] border-zinc-800 bg-white shadow-2xl">
+        <div className="flex items-center gap-2 bg-[#008069] px-4 py-3 text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-xs font-semibold">
+            GL
+          </span>
+          <div>
+            <div className="text-sm font-semibold">Green Leaf Bakery</div>
+            <div className="text-[11px] opacity-80">online</div>
+          </div>
+        </div>
+        <div className="space-y-2 bg-[#efeae2] p-3 text-[13px]">
+          <div className="flex justify-end">
+            <div className="rounded-lg rounded-tr-none bg-[#d9fdd3] px-3 py-1.5 shadow-sm">
+              Hi! Price of chocolate truffle?
+            </div>
+          </div>
+          <div className="flex">
+            <div className="max-w-[88%] rounded-lg rounded-tl-none bg-white px-3 py-1.5 shadow-sm">
+              Chocolate truffle is ₹1,299 for 1 kg 🍫 It’s in stock. Would you like to order?
+            </div>
+          </div>
+          <div className="grid gap-1">
+            {['Order now', 'See the menu', 'Talk to us'].map((b) => (
+              <div
+                key={b}
+                className="rounded-lg bg-white px-3 py-1.5 text-center font-medium text-[#027eb5] shadow-sm"
+              >
+                {b}
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <div className="rounded-lg rounded-tr-none bg-[#d9fdd3] px-3 py-1.5 shadow-sm">Order now</div>
+          </div>
+          <div className="flex">
+            <div className="max-w-[88%] rounded-lg rounded-tl-none bg-white px-3 py-1.5 shadow-sm">
+              Lovely! Your name, please?
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MiniCard({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-3xl border border-[#E6EEE9] bg-white p-6 shadow-[0_20px_50px_-25px_rgba(15,80,40,0.35)]">
+      {children}
+    </div>
+  );
+}
+
+const features: {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  points: string[];
+  visual: React.ReactNode;
+}[] = [
+  {
+    icon: Sparkles,
+    title: 'An AI agent that knows your business',
+    text: 'It answers in your tone and your customers’ language, from what you teach it. Bring your own AI key and pay the provider directly.',
+    points: [
+      'English, Hindi, Hinglish, Tamil, Telugu and more',
+      'Remembers returning customers',
+      'Hands over to you any time',
+    ],
+    visual: (
+      <MiniCard>
+        <div className="grid gap-2 text-sm">
+          <div className="ml-auto max-w-[80%] rounded-2xl rounded-tr-sm bg-[#ECFDF3] px-3.5 py-2">
+            Kal subah open ho?
+          </div>
+          <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-[#F7FAF8] px-3.5 py-2">
+            Haan ji! Kal subah 9 baje se open hain 😊 Kuch reserve karun?
+          </div>
+        </div>
+      </MiniCard>
+    ),
+  },
+  {
+    icon: Workflow,
+    title: 'Flows with buttons, lists and questions',
+    text: 'Build guided chats on a visual canvas. Menus, lead forms and booking requests run on WhatsApp and Telegram, and the AI steps in when needed.',
+    points: [
+      'Templates: welcome menu, FAQ bot, lead capture',
+      'Test in a phone preview before going live',
+      'Turn each flow on or off',
+    ],
+    visual: (
+      <MiniCard>
+        <div className="grid gap-2">
+          {['Start', 'Buttons: Order · Menu · Talk', 'Question: your name?', 'Save lead'].map((t, i) => (
+            <div key={t} className="flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ECFDF3] text-xs font-semibold text-primary">
+                {i + 1}
+              </span>
+              <span className="flex-1 rounded-xl border border-[#E6EEE9] px-3 py-2 text-sm">{t}</span>
+            </div>
+          ))}
+        </div>
+      </MiniCard>
+    ),
+  },
+  {
+    icon: BookOpen,
+    title: 'Knowledge from documents and sheets',
+    text: 'Upload PDFs and Word files, CSV or Excel, or link a Google Sheet. Use a sheet as information or as a product catalogue with live prices and stock.',
+    points: [
+      'Syncs Google Sheets every 30 minutes',
+      'Quotes exact prices and stock',
+      'Test what the AI would answer',
+    ],
+    visual: (
+      <MiniCard>
+        <div className="grid gap-2 text-sm">
+          {[
+            ['Menu and prices.pdf', 'Information'],
+            ['Stock.xlsx', 'Products · 240 rows'],
+            ['FAQ (Google Sheet)', 'Information · synced 5 min ago'],
+          ].map(([n, d]) => (
+            <div key={n} className="flex items-center justify-between rounded-xl bg-[#F7FAF8] px-3.5 py-2.5">
+              <span className="font-medium">{n}</span>
+              <span className="text-xs text-[#5E6E64]">{d}</span>
+            </div>
+          ))}
+        </div>
+      </MiniCard>
+    ),
+  },
+  {
+    icon: UserPlus,
+    title: 'Leads and appointments, captured for you',
+    text: 'Every enquiry becomes a lead with name, phone and interest. Bookings land in a calendar and in Google Calendar.',
+    points: ['Tags and CSV export', 'Week calendar of bookings', 'Leads sent to your Google Sheet'],
+    visual: (
+      <MiniCard>
+        <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+            <div key={i} className="text-[#5E6E64]">
+              {d}
+            </div>
+          ))}
+          {Array.from({ length: 14 }).map((_, i) => (
+            <div
+              key={i}
+              className={`h-10 rounded-lg ${[2, 4, 8, 11].includes(i) ? 'bg-primary/80' : 'bg-[#F7FAF8]'}`}
+            />
+          ))}
+        </div>
+      </MiniCard>
+    ),
+  },
+  {
+    icon: Phone,
+    title: 'Boss Mode: run it from your phone',
+    text: 'Message your own agent to check today’s numbers, add a product, update a FAQ or pause replies.',
+    points: [
+      '“stats”, “product: …”, “faq: …”',
+      'Works on WhatsApp and Telegram',
+      'Only your verified number',
+    ],
+    visual: (
+      <MiniCard>
+        <div className="grid gap-2 text-sm">
+          <div className="ml-auto rounded-2xl rounded-tr-sm bg-[#ECFDF3] px-3.5 py-2 font-mono text-[13px]">
+            stats
+          </div>
+          <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-[#F7FAF8] px-3.5 py-2">
+            Today: 42 chats · 9 leads · 3 bookings 📈
+          </div>
+        </div>
+      </MiniCard>
+    ),
+  },
+];
+
+const steps = [
+  {
+    title: 'Teach it your business',
+    text: 'Add your details, upload a price list or link a Google Sheet. Pick a tone and language.',
+  },
+  {
+    title: 'Connect a channel',
+    text: 'Paste a Telegram bot token or connect the WhatsApp Business API. Add a welcome flow if you like.',
+  },
+  {
+    title: 'Let it answer',
+    text: 'Your co-worker replies, captures leads and books appointments. You watch from the inbox and step in any time.',
+  },
+];
+
 export default function Home() {
   return (
     <div className="min-h-dvh overflow-x-hidden">
       <LandingNav />
 
       {/* ───────── Hero ───────── */}
-      <section className="mx-auto max-w-6xl px-4 pb-10 pt-12 text-center sm:px-6 sm:pt-20">
-        <span className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-green-600 to-green-700 px-4 py-1.5 text-xs font-semibold text-white shadow-lg shadow-green-600/20 sm:text-sm">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
-          Early access open · 7-day free trial · Made in India
-        </span>
-        <h1 className="mx-auto mt-8 max-w-4xl font-display text-5xl font-bold leading-[1.02] tracking-tight sm:text-7xl">
-          Your Next Co-Worker
-          <span className="block text-primary">Runs on AI.</span>
-        </h1>
-        <p className="mt-6 font-display text-2xl font-semibold text-muted-foreground sm:text-4xl">
-          Replies in seconds. Never takes a day off.
-        </p>
-        <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-          Small businesses lose customers to slow WhatsApp replies. {BRAND.name} answers every enquiry, quotes
-          from your Google Sheet, books appointments and saves leads — in Tamil, Hindi or English, day and
-          night.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-medium text-primary">
-          {['15-minute setup', 'No credit card', 'Your own AI key'].map((t) => (
-            <span key={t} className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4" /> {t}
+      <section className="relative overflow-hidden bg-[#F7FAF8]">
+        <div
+          className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#BBF7D0]/50 blur-3xl"
+          aria-hidden
+        />
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
+          <div className="relative">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-primary shadow-sm ring-1 ring-primary/15">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> 7-day free trial · Made
+              in India
             </span>
-          ))}
+            <h1 className="mt-6 font-display text-[44px] font-bold leading-[1.04] tracking-tight text-[#0F1F16] sm:text-6xl">
+              An AI co-worker that answers every WhatsApp and Telegram message.
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#5E6E64]">
+              {BRAND.name} replies in seconds, guides customers with menus and buttons, quotes prices from
+              your documents and sheets, books appointments and saves leads, in your customers’ language, day
+              and night.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Button
+                size="lg"
+                className="h-12 rounded-full px-7 text-base shadow-lg shadow-primary/25"
+                asChild
+              >
+                <Link href="/signup">
+                  Start free trial <ArrowRight />
+                </Link>
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 rounded-full bg-white px-7 text-base"
+                asChild
+              >
+                <Link href="#how">See how it works</Link>
+              </Button>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#5E6E64]">
+              {['15-minute setup', 'No credit card', 'Bring your own AI key'].map((t) => (
+                <span key={t} className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-primary" /> {t}
+                </span>
+              ))}
+            </div>
+          </div>
+          <HeroVisual />
         </div>
-        <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Button size="lg" className="h-13 rounded-xl px-7 text-base shadow-lg shadow-primary/25" asChild>
-            <Link href="/signup">
-              Create Your AI Co-Worker <ArrowRight />
-            </Link>
-          </Button>
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Clock className="h-4 w-4" /> Takes less time than a chai break
+      </section>
+
+      {/* ───────── Trust row ───────── */}
+      <section className="border-y bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-12 gap-y-4 px-4 py-8 sm:px-6">
+          {stats.map(([v, l]) => (
+            <div key={l} className="flex items-baseline gap-2">
+              <span className="font-display text-3xl font-bold text-[#0F1F16]">{v}</span>
+              <span className="text-xs font-semibold uppercase tracking-widest text-[#5E6E64]">{l}</span>
+            </div>
+          ))}
+          <span className="hidden h-8 w-px bg-border md:block" aria-hidden />
+          <span className="flex items-center gap-2 text-sm text-[#5E6E64]">
+            <ShieldCheck className="h-4 w-4 text-primary" /> Official WhatsApp Business API · Telegram Bot API
           </span>
         </div>
-
-        <div className="mt-16 border-t pt-10">
-          <div className="flex flex-wrap items-end justify-center gap-x-12 gap-y-6">
-            {stats.map(([v, l]) => (
-              <div key={l} className="flex items-baseline gap-2">
-                <span className="font-display text-4xl font-bold">{v}</span>
-                <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                  {l}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
       </section>
 
-      {/* ───────── Sound familiar ───────── */}
-      <section className="border-y bg-card py-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
-          <SectionTitle
-            title="Sound familiar?"
-            sub="Every busy business owner knows these. Here’s what changes."
-          />
-          <div className="mt-12 grid gap-5 md:grid-cols-2">
-            <div className="rounded-2xl border border-red-200 bg-red-50/70 p-7">
-              <p className="text-xs font-bold uppercase tracking-wider text-red-600">Without {BRAND.name}</p>
-              <ul className="mt-5 space-y-4">
-                {without.map((t) => (
-                  <li key={t} className="flex gap-3 text-[15px]">
-                    <X className="mt-0.5 h-4 w-4 shrink-0 text-red-500" /> {t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-7">
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">With {BRAND.name}</p>
-              <ul className="mt-5 space-y-4">
-                {withUs.map((t) => (
-                  <li key={t} className="flex gap-3 text-[15px]">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> {t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          <div className="mt-10 text-center">
-            <Button size="lg" className="rounded-xl" asChild>
-              <Link href="/signup">
-                Stop losing customers tonight <ArrowRight />
-              </Link>
-            </Button>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Free 7-day trial · No credit card · Cancel anytime
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ───────── Pillars ───────── */}
-      <section id="features" className="scroll-mt-20 py-20">
+      {/* ───────── Features (alternating rows) ───────── */}
+      <section id="features" className="scroll-mt-20 bg-[#F7FAF8] py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionTitle
-            title="Your AI co-worker comes ready to work"
-            sub="No prompts to write. Toggle the skills you need and go live."
+            title="Everything your front desk does, on chat"
+            sub="One co-worker for every conversation. No prompts to write."
           />
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {pillars.map(({ icon: Icon, title, text }) => (
-              <div
-                key={title}
-                className="rounded-2xl border bg-card p-6 shadow-sm transition-shadow hover:border-primary/30 hover:shadow-md"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <h3 className="mt-5 font-display text-lg font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
+          <div className="mt-16 grid gap-20">
+            {features.map((f, i) => (
+              <div key={f.title} className="grid items-center gap-10 md:grid-cols-2">
+                <div className={i % 2 ? 'md:order-2' : undefined}>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ECFDF3] text-primary">
+                    <f.icon className="h-5 w-5" strokeWidth={1.75} />
+                  </span>
+                  <h3 className="mt-5 font-display text-2xl font-semibold text-[#0F1F16] sm:text-3xl">
+                    {f.title}
+                  </h3>
+                  <p className="mt-3 text-[16px] leading-relaxed text-[#5E6E64]">{f.text}</p>
+                  <ul className="mt-5 grid gap-2">
+                    {f.points.map((p) => (
+                      <li key={p} className="flex gap-2 text-[15px] text-[#0F1F16]">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className={i % 2 ? 'md:order-1' : undefined}>{f.visual}</div>
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ───────── How it works ───────── */}
+      <section id="how" className="scroll-mt-20 border-y bg-white py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <SectionTitle
+            title="Live in three steps"
+            sub="Most businesses are answering customers within 15 minutes."
+          />
+          <ol className="mt-14 grid gap-6 md:grid-cols-3">
+            {steps.map((s, i) => (
+              <li key={s.title} className="relative rounded-2xl border border-border/80 bg-[#F7FAF8] p-7">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary font-display text-lg font-semibold text-white">
+                  {i + 1}
+                </span>
+                <h3 className="mt-5 font-display text-xl font-semibold text-[#0F1F16]">{s.title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-[#5E6E64]">{s.text}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 

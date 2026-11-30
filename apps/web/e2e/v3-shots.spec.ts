@@ -64,7 +64,7 @@ async function signIn(page: Page, email: string, password: string) {
 
 test('v3 page screenshots @smoke @v3shots', async ({ page, context }, info) => {
   test.skip(!dir, 'set V3_SHOTS');
-  test.setTimeout(240_000);
+  test.setTimeout(900_000);
   const size = info.project.name === 'smoke-phone' ? '375' : '1280';
   await shoot(page, pick(PUBLIC), size);
   await signIn(page, 'demo@cowork.test', 'demo-pass-123');

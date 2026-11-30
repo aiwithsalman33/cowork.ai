@@ -14,7 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BRAND, limitLines, whatsappLink, type PlanId, type PlanJSON } from '@cowork/shared';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader, Progress, Skeleton } from '@/components/ui/misc';
@@ -33,7 +33,14 @@ type BillingRes = {
   subscriptionStatus: string | null;
   currentPeriodEnd: string | null;
   pendingPlan: PlanId | null;
-  usage: { messages: Usage; channels: Usage; skills: Usage };
+  usage: {
+    messages: Usage;
+    channels: Usage;
+    skills: Usage;
+    flows: Usage;
+    documents: Usage;
+    productRows: Usage;
+  };
   plans: PlanJSON[];
   billingEnabled: boolean;
   history: { id: string; message: string; createdAt: string; level: string }[];
@@ -43,10 +50,10 @@ type BillingRes = {
 function UsageRow({ label, u }: { label: string; u: Usage }) {
   const pct = u.limit ? (u.used / u.limit) * 100 : 0;
   return (
-    <div>
-      <div className="mb-1 flex justify-between text-sm">
+    <div className="rounded-2xl border border-border/80 bg-white p-4">
+      <div className="mb-3 grid gap-1 text-sm">
         <span className="text-muted-foreground">{label}</span>
-        <span className="font-medium tabular-nums">
+        <span className="font-display text-lg font-semibold tabular-nums">
           {u.used.toLocaleString('en-IN')} /{' '}
           {u.limit === null ? 'Unlimited' : u.limit.toLocaleString('en-IN')}
         </span>
@@ -83,45 +90,52 @@ function BillingPage() {
         </div>
       )}
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-        <Card>
-          <CardHeader>
-            <CardDescription>Current plan</CardDescription>
-            <CardTitle className="flex items-center gap-2 font-display text-2xl">
-              {current.name}
-              <Badge variant={data.planActive ? 'success' : 'destructive'}>
-                {data.planActive ? 'Active' : 'Inactive'}
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            {data.plan === 'TRIAL' && data.trialEndsAt && (
-              <p>
-                Trial {data.planActive ? 'ends' : 'ended'} {formatDateTime(data.trialEndsAt)}
-              </p>
-            )}
-            {data.currentPeriodEnd && data.plan !== 'TRIAL' && (
-              <p>
-                {data.planActive ? 'Active until' : 'Expired on'} {formatDateTime(data.currentPeriodEnd)}
-              </p>
-            )}
-            {data.plan !== 'TRIAL' && data.planActive && (
-              <p>Pay again any time to add another period on top.</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Usage this month</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <UsageRow label="AI replies" u={data.usage.messages} />
+      <section className="mb-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary to-[#0f6b33] p-6 text-white shadow-[0_12px_30px_-12px_rgba(21,128,61,0.55)]">
+          <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" aria-hidden />
+          <div className="text-sm text-white/80">Current plan</div>
+          <div className="mt-1 flex items-center gap-3">
+            <span className="font-display text-3xl font-semibold">{current.name}</span>
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                data.planActive ? 'bg-white/20' : 'bg-red-500',
+              )}
+            >
+              {data.planActive ? 'Active' : 'Inactive'}
+            </span>
+          </div>
+          <div className="mt-4 text-sm text-white/85">
+            {data.plan === 'TRIAL' && data.trialEndsAt
+              ? `Trial ${data.planActive ? 'ends' : 'ended'} ${formatDateTime(data.trialEndsAt)}`
+              : data.currentPeriodEnd
+                ? `${data.planActive ? 'Renews / active until' : 'Expired on'} ${formatDateTime(data.currentPeriodEnd)}`
+                : '—'}
+          </div>
+          {current.priceInr > 0 && (
+            <div className="mt-6 font-display text-2xl font-semibold">
+              ₹{current.priceInr.toLocaleString('en-IN')}
+              <span className="text-sm font-normal text-white/75"> / month</span>
+            </div>
+          )}
+          {data.plan !== 'TRIAL' && data.planActive && (
+            <p className="mt-2 text-xs text-white/75">Pay again any time to add another period on top.</p>
+          )}
+        </div>
+        <div>
+          <h2 className="mb-3 font-display text-base font-semibold">Usage</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <UsageRow label="AI replies this month" u={data.usage.messages} />
             <UsageRow label="Channels" u={data.usage.channels} />
+            <UsageRow label="Flows" u={data.usage.flows} />
+            <UsageRow label="Knowledge sources" u={data.usage.documents} />
+            <UsageRow label="Product rows" u={data.usage.productRows} />
             <UsageRow label="Active skills" u={data.usage.skills} />
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </div>
+      </section>
 
+      <h2 className="mb-4 font-display text-xl font-semibold">Plans</h2>
       <div className="grid gap-5 md:grid-cols-3">
         {data.plans.map((p) => {
           const isCurrent = p.id === data.plan && data.planActive;

@@ -1,8 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Brain, Eraser, MessageCircle, Sparkles } from 'lucide-react';
+import { Brain, Eraser, MessageCircle, Search } from 'lucide-react';
 import type { ChannelType } from '@cowork/shared';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -26,11 +26,20 @@ type Item = {
 
 export default function LearningPage() {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQ(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
   const { data, isLoading } = useQuery({
-    queryKey: ['learning', page],
+    queryKey: ['learning', page, q],
     queryFn: () =>
       get<{ items: Item[]; total: number; totalContacts: number; pageSize: number }>(
-        `/learning?page=${page}&pageSize=24`,
+        `/learning?page=${page}&pageSize=24${q ? `&search=${encodeURIComponent(q)}` : ''}`,
       ),
   });
   const forget = useAction((id: string) => del(`/learning/${id}`), {
@@ -45,24 +54,30 @@ export default function LearningPage() {
         title="Learning"
         description="What your agent has learned about customers from past conversations. It uses this to personalise replies."
       />
-      {data && (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Card className="p-4">
-            <div className="text-xs text-muted-foreground">Customers remembered</div>
-            <div className="text-2xl font-semibold">{data.total}</div>
-          </Card>
-          <Card className="p-4">
-            <div className="text-xs text-muted-foreground">Total customers</div>
-            <div className="text-2xl font-semibold">{data.totalContacts}</div>
-          </Card>
-          <Card className="col-span-2 flex items-center gap-3 p-4 sm:col-span-1">
-            <Sparkles className="h-5 w-5 shrink-0 text-primary" />
-            <p className="text-xs text-muted-foreground">
-              Long chats are summarised automatically so the agent remembers more while using fewer tokens.
-            </p>
-          </Card>
+      <div className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-3">
+        {data && (
+          <>
+            <span className="text-sm">
+              <span className="tabular font-display text-2xl font-semibold text-primary">{data.total}</span>{' '}
+              <span className="text-muted-foreground">customers remembered</span>
+            </span>
+            <span className="text-sm">
+              <span className="tabular font-display text-2xl font-semibold">{data.totalContacts}</span>{' '}
+              <span className="text-muted-foreground">customers in total</span>
+            </span>
+          </>
+        )}
+        <div className="relative ml-auto w-full max-w-xs">
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search customers or facts"
+            aria-label="Search customers"
+            className="h-10 w-full rounded-full border bg-white pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-ring"
+          />
         </div>
-      )}
+      </div>
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -99,7 +114,7 @@ export default function LearningPage() {
                     {facts.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {facts.map(([k, v]) => (
-                          <span key={k} className="rounded-md bg-muted px-2 py-1 text-xs">
+                          <span key={k} className="rounded-full bg-primary-tint px-2.5 py-1 text-xs">
                             <span className="capitalize text-muted-foreground">{k.replace(/_/g, ' ')}:</span>{' '}
                             {String(v)}
                           </span>

@@ -7,6 +7,7 @@ import {
   type NodeConfig,
   type NodeType,
 } from './flows.js';
+import { dagreLayout } from './flow-layout.js';
 
 /** Editor state with undo/redo. Pure: every function returns a new state. */
 export interface EditorState {
@@ -58,6 +59,21 @@ export function addNode(
 }
 
 /** Removes nodes (never the start node) and clears edges that pointed at them. */
+/** Adds a node below `from` and wires `handle` to it in one step (the "+" on an output handle). */
+export function addConnectedNode(
+  graph: FlowGraph,
+  from: string,
+  handle: string,
+  type: NodeType,
+): { graph: FlowGraph; key: string } {
+  const src = graph.nodes.find((n) => n.key === from);
+  const pos = src
+    ? { x: src.position.x + (handle === 'next' ? 0 : 320), y: src.position.y + 200 }
+    : { x: 0, y: 0 };
+  const { graph: g, key } = addNode(graph, type, pos);
+  return { graph: connect(g, from, handle, key), key };
+}
+
 export function removeNodes(graph: FlowGraph, keys: string[]): FlowGraph {
   const gone = new Set(keys.filter((k) => graph.nodes.find((n) => n.key === k)?.type !== 'start'));
   if (!gone.size) return graph;
@@ -126,37 +142,12 @@ export function pasteNodes(
   return { graph: g, keys: [...fresh] };
 }
 
-/** Simple top-down layered layout from the start node (unreached nodes go to the bottom). */
-export function autoLayout(graph: FlowGraph, dx = 280, dy = 170): FlowGraph {
-  const byKey = new Map(graph.nodes.map((n) => [n.key, n]));
-  const level = new Map<string, number>();
-  const start = graph.nodes.find((n) => n.type === 'start');
-  const queue: string[] = [];
-  if (start) {
-    level.set(start.key, 0);
-    queue.push(start.key);
-  }
-  while (queue.length) {
-    const k = queue.shift()!;
-    for (const e of edgesOf(byKey.get(k)!))
-      if (e.target && byKey.has(e.target) && !level.has(e.target)) {
-        level.set(e.target, level.get(k)! + 1);
-        queue.push(e.target);
-      }
-  }
-  const maxLevel = Math.max(0, ...level.values());
-  for (const n of graph.nodes) if (!level.has(n.key)) level.set(n.key, maxLevel + 1);
-  const rows = new Map<number, string[]>();
-  for (const n of graph.nodes) rows.set(level.get(n.key)!, [...(rows.get(level.get(n.key)!) ?? []), n.key]);
-  const pos: Record<string, { x: number; y: number }> = {};
-  for (const [lv, keys] of rows)
-    keys.forEach((k, i) => (pos[k] = { x: (i - (keys.length - 1) / 2) * dx, y: lv * dy }));
-  return moveNodes(graph, pos);
-}
+/** Tidy layout (dagre, ported from wacrm). */
+export const autoLayout = (graph: FlowGraph): FlowGraph => dagreLayout(graph);
 
 /** {{variables}} available in the flow (question answers, choices, set_variable, built-ins). */
 export function flowVariables(graph: FlowGraph): string[] {
-  const vars = new Set(['name', 'phone', 'last_choice']);
+  const vars = new Set(['name', 'phone', 'last_choice', 'last_reply', 'contact_tags']);
   for (const n of graph.nodes) {
     const c = n.config as Record<string, unknown>;
     if (typeof c.saveAs === 'string' && c.saveAs) vars.add(c.saveAs);

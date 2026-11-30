@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## v3
+
+### Part 1 — Features on, Schedules removed
+
+- Flows, Knowledge sources and Products are on for every tenant (flags stay as admin kill switches).
+- Schedules removed from the app, API, worker and docs (table kept until 2027-01-31).
+
+### Part 2 — Knowledge sources
+
+- Add knowledge: documents (PDF/DOCX/TXT/MD), spreadsheet files (CSV/XLSX) and Google Sheet links, each used as Information or Products. Linked sheets re-sync every 30 minutes. Sources / Products / Business info / Test tabs.
+
+### Part 3 — Flow builder on wacrm
+
+- Builder ported from wacrm (MIT): readable 280 px cards, message previews, "+" on outputs, palette drag-and-drop, styled minimap, validation dock, autosave, undo/redo, phone simulator (WhatsApp/Telegram), runs and stats. New Tag contact node, regex answers, condition subjects, list sections, per-flow fallback policy. Card gallery list.
+
+### Part 4 — Redesign
+
+- New shell, dashboard (KPIs with sparklines, activity chart, setup checklist, channel health), 3-pane inbox, Agent with live preview, Leads with tags and drawer, Appointments week view, Learning search, Billing usage, Logs filters, searchable Help, new landing and split-screen auth.
+
 ### Phase 6 — Polish
 
 - New Leads page (Customers → Leads) with search and CSV export (`GET /api/leads.csv`, formula-safe).

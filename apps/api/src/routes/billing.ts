@@ -20,7 +20,7 @@ import { env } from '../config.js';
 export async function billingRoutes(app: FastifyInstance) {
   app.get('/billing', { preHandler: authenticate }, async (req) => {
     const u = user(req);
-    const [messages, channels, skills, events, payments] = await Promise.all([
+    const [messages, channels, skills, events, payments, flows, docs, rows] = await Promise.all([
       messagesThisMonth(u.id),
       req.db.channel.count(),
       req.db.userSkill.count({ where: { enabled: true } }),
@@ -34,8 +34,12 @@ export async function billingRoutes(app: FastifyInstance) {
         orderBy: { createdAt: 'desc' },
         take: 20,
       }),
+      req.db.flow.count(),
+      req.db.knowledgeDocument.count(),
+      req.db.productItem.count(),
     ]);
     const limits = limitsFor(u);
+    const lim = (n: number) => (Number.isFinite(n) ? n : null);
     return {
       plan: u.plan,
       planActive: isPlanActive(u),
@@ -50,6 +54,9 @@ export async function billingRoutes(app: FastifyInstance) {
         },
         channels: { used: channels, limit: Number.isFinite(limits.channels) ? limits.channels : null },
         skills: { used: skills, limit: Number.isFinite(limits.skills) ? limits.skills : null },
+        flows: { used: flows, limit: lim(limits.flows) },
+        documents: { used: docs, limit: lim(limits.knowledgeDocs) },
+        productRows: { used: rows, limit: lim(limits.productRows) },
       },
       plans: allPlansJSON(),
       billingEnabled: env.BILLING_ENABLED && cashfreeConfigured(),

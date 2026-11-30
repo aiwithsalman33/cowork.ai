@@ -37,8 +37,8 @@ export function StatCard({
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm text-muted-foreground">{label}</span>
         {Icon && (
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-primary">
-            <Icon className="h-4 w-4" />
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-tint text-primary">
+            <Icon className="h-[18px] w-[18px]" />
           </span>
         )}
       </div>

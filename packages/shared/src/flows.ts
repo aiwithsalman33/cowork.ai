@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 /**
+ * Adapted from wacrm (MIT, © 2026 Arnas Donauskas): node set (set_tag -> tag_contact, list
+ * sections, header/footer text, regex validation, condition subjects), the edge helpers
+ * (deriveCanvasEdges / outgoingSlots / applyEdgeConnection / unlinkNodeReferences) and the
+ * node categories. Data stays in our existing stored format.
+ *
  * Flow graph shared by the API engine, the validator and the canvas builder.
  * Edges live inside node configs (`next`, button/row `next`, condition rules) and point at
  * stable node keys, so a graph is just a list of nodes.
@@ -16,6 +21,7 @@ export const NODE_TYPES = [
   'condition',
   'set_variable',
   'save_lead',
+  'tag_contact',
   'ai_agent',
   'human_handoff',
   'wait',
@@ -56,6 +62,10 @@ export const FLOW_LIMITS = {
   waitMinMinutes: 1,
   waitMaxMinutes: 24 * 60,
   repromptMax: 2,
+  headerText: 60,
+  footerText: 60,
+  tag: 40,
+  regex: 200,
 } as const;
 
 const key = z
@@ -78,6 +88,8 @@ export const nodeConfigSchemas = {
   send_message: z.object({ text: text.min(1), next }),
   send_buttons: z.object({
     text: text.min(1),
+    headerText: z.string().max(FLOW_LIMITS.headerText).optional(),
+    footerText: z.string().max(FLOW_LIMITS.footerText).optional(),
     buttons: z
       .array(z.object({ id: key, title: z.string().trim().min(1).max(FLOW_LIMITS.buttonTitle), next }))
       .min(1)
@@ -87,12 +99,16 @@ export const nodeConfigSchemas = {
   send_list: z.object({
     text: text.min(1),
     button: z.string().trim().min(1).max(FLOW_LIMITS.listButton).default('Choose'),
+    headerText: z.string().max(FLOW_LIMITS.headerText).optional(),
+    footerText: z.string().max(FLOW_LIMITS.footerText).optional(),
     rows: z
       .array(
         z.object({
           id: key,
           title: z.string().trim().min(1).max(FLOW_LIMITS.rowTitle),
           description: z.string().trim().max(FLOW_LIMITS.rowDescription).optional(),
+          /** list section title (rows with the same section are grouped) */
+          section: z.string().trim().max(FLOW_LIMITS.rowTitle).optional(),
           next,
         }),
       )
@@ -114,7 +130,9 @@ export const nodeConfigSchemas = {
   ask_question: z.object({
     text: text.min(1),
     saveAs: varName,
-    validation: z.enum(['any', 'number', 'email', 'phone', 'date']).default('any'),
+    validation: z.enum(['any', 'number', 'email', 'phone', 'date', 'regex']).default('any'),
+    /** used when validation is "regex" */
+    regex: z.string().max(FLOW_LIMITS.regex).optional(),
     retryText: z.string().max(FLOW_LIMITS.text).default("Sorry, I didn't get that. Please try again."),
     next,
   }),
@@ -122,7 +140,10 @@ export const nodeConfigSchemas = {
     rules: z
       .array(
         z.object({
-          variable: varName,
+          /** what to test: a flow variable, a contact field, the last reply, or a contact tag */
+          subject: z.enum(['var', 'contact', 'last_reply', 'tag']).default('var'),
+          /** variable name, or contact field name/phone, or tag; ignored for last_reply */
+          variable: z.string().trim().max(40).default(''),
           op: z.enum(['equals', 'not_equals', 'contains', 'gt', 'lt', 'exists', 'not_exists']),
           value: z.string().max(200).default(''),
           next,
@@ -138,6 +159,11 @@ export const nodeConfigSchemas = {
     phoneVar: varName.optional(),
     emailVar: varName.optional(),
     notes: z.string().max(500).default(''),
+    next,
+  }),
+  tag_contact: z.object({
+    mode: z.enum(['add', 'remove']).default('add'),
+    tag: z.string().trim().min(1).max(FLOW_LIMITS.tag),
     next,
   }),
   ai_agent: z.object({ note: z.string().max(500).default('') }),
@@ -186,8 +212,10 @@ export const flowGraphSchema = z.object({
 const triggerConfigSchema = z.object({
   keywords: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
   match: z.enum(['exact', 'contains']).default('exact'),
+  caseSensitive: z.boolean().default(false),
 });
-export type TriggerConfig = z.infer<typeof triggerConfigSchema>;
+/** input type: caseSensitive may be missing in flows saved before v3 */
+export type TriggerConfig = z.input<typeof triggerConfigSchema>;
 
 export const flowCreateSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -201,6 +229,14 @@ export const flowUpdateSchema = z.object({
   triggerType: z.enum(TRIGGER_TYPES).optional(),
   triggerConfig: triggerConfigSchema.optional(),
   fallbackPolicy: z.enum(FALLBACK_POLICIES).optional(),
+  fallbackConfig: z
+    .object({
+      maxReprompts: z.number().int().min(0).max(5),
+      onExhaust: z.enum(['ai_agent', 'human_handoff', 'end']),
+      timeoutHours: z.number().int().min(1).max(72),
+    })
+    .partial()
+    .optional(),
   draft: flowGraphSchema.optional(),
 });
 
@@ -302,11 +338,12 @@ export const NODE_DEFAULTS: { [T in NodeType]: () => NodeConfig<T> } = {
     next: null,
   }),
   condition: () => ({
-    rules: [{ variable: 'answer', op: 'equals', value: 'yes', next: null }],
+    rules: [{ subject: 'last_reply', variable: '', op: 'contains', value: 'yes', next: null }],
     elseNext: null,
   }),
   set_variable: () => ({ variable: 'tag', value: 'lead', next: null }),
   save_lead: () => ({ nameVar: 'name', phoneVar: 'phone', notes: '', next: null }),
+  tag_contact: () => ({ mode: 'add', tag: 'interested', next: null }),
   ai_agent: () => ({ note: '' }),
   human_handoff: () => ({ text: 'Connecting you with our team.' }),
   wait: () => ({ minutes: 60, next: null }),
@@ -323,6 +360,7 @@ export const NODE_LABELS: Record<NodeType, string> = {
   condition: 'Condition',
   set_variable: 'Set variable',
   save_lead: 'Save lead',
+  tag_contact: 'Tag contact',
   ai_agent: 'AI agent',
   human_handoff: 'Human handoff',
   wait: 'Wait',
@@ -343,8 +381,94 @@ export interface FlowDTO {
   publishedVersion: number;
   publishedAt: string | null;
   fallbackPolicy: FallbackPolicy;
+  fallbackConfig: {
+    maxReprompts: number;
+    onExhaust: 'ai_agent' | 'human_handoff' | 'end';
+    timeoutHours: number;
+  };
   hasUnpublishedChanges: boolean;
-  stats: { runs30d: number; completed30d: number; active: number };
+  stats: {
+    runs30d: number;
+    completed30d: number;
+    handedOff30d: number;
+    active: number;
+    lastRunAt: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 }
+
+/* ---------------- edges (Adapted from wacrm (MIT, © 2026 Arnas Donauskas): src/lib/flows/edges.ts) ---------------- */
+
+export interface CanvasEdge {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle: string;
+  label: string;
+}
+
+/** One outgoing slot per edge a node can have (one handle per slot on the canvas). */
+export const outgoingSlots = (node: FlowNode) =>
+  edgesOf(node).map(({ handle, label }) => ({ id: handle, label }));
+
+/** Canvas edges derived from node configs; dangling targets are skipped. */
+export function deriveCanvasEdges(graph: FlowGraph): CanvasEdge[] {
+  const keys = new Set(graph.nodes.map((n) => n.key));
+  return graph.nodes.flatMap((n) =>
+    edgesOf(n)
+      .filter((e) => e.target && keys.has(e.target))
+      .map((e) => ({
+        id: `${n.key}|${e.handle}`,
+        source: n.key,
+        target: e.target!,
+        sourceHandle: e.handle,
+        label: e.label,
+      })),
+  );
+}
+
+/** Config change for dragging an edge from `handle` to `target` (null clears the slot). */
+export const applyEdgeConnection = (node: FlowNode, handle: string, target: string | null) =>
+  setEdge(node, handle, target);
+
+/** Clears every reference to `deletedKey`; untouched nodes keep their identity. */
+export function unlinkNodeReferences(nodes: FlowNode[], deletedKey: string): FlowNode[] {
+  return nodes.map((n) =>
+    edgesOf(n).reduce((acc, e) => (e.target === deletedKey ? setEdge(acc, e.handle, null) : acc), n),
+  );
+}
+
+export type NodeCategory = 'messaging' | 'logic' | 'actions' | 'flow';
+export const NODE_CATEGORY: Record<NodeType, NodeCategory> = {
+  start: 'flow',
+  send_message: 'messaging',
+  send_buttons: 'messaging',
+  send_list: 'messaging',
+  send_media: 'messaging',
+  ask_question: 'logic',
+  condition: 'logic',
+  set_variable: 'logic',
+  wait: 'logic',
+  save_lead: 'actions',
+  tag_contact: 'actions',
+  ai_agent: 'flow',
+  human_handoff: 'flow',
+  end: 'flow',
+};
+export const NODE_BLURBS: Record<NodeType, string> = {
+  start: 'Where the flow begins',
+  send_message: 'Send a text message',
+  send_buttons: 'Up to 3 reply buttons',
+  send_list: 'A menu of up to 10 options',
+  send_media: 'Image, video or document by link',
+  ask_question: 'Ask and save the answer',
+  condition: 'Branch on a variable, field or reply',
+  set_variable: 'Store a value for later',
+  wait: 'Pause, then continue',
+  save_lead: 'Save the customer as a lead',
+  tag_contact: 'Add or remove a contact tag',
+  ai_agent: 'Hand the chat to your AI agent',
+  human_handoff: 'Hand the chat to your team',
+  end: 'Finish the flow',
+};

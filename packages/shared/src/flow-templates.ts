@@ -1,3 +1,9 @@
+/**
+ * Adapted from wacrm (MIT, © 2026 Arnas Donauskas): src/lib/flows/templates.ts and the template
+ * copy in messages/en.json (Welcome menu, FAQ bot, Lead capture). Changes: our node types,
+ * WhatsApp/Telegram-friendly wording, phone instead of company in Lead capture, plus our own
+ * Appointment request template.
+ */
 import type { FlowGraph, TriggerConfig, TriggerType } from './flows.js';
 
 export interface FlowTemplate {
@@ -15,7 +21,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
   {
     id: 'welcome_menu',
     name: 'Welcome menu',
-    description: 'Greets new customers with three buttons.',
+    description: 'Greet new customers and route them: existing customers to your team, new ones to the AI.',
     triggerType: 'FIRST_MESSAGE',
     triggerConfig: { keywords: [], match: 'exact' },
     graph: {
@@ -24,43 +30,111 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         {
           key: 'menu',
           type: 'send_buttons',
-          position: at(0, 140),
+          position: at(0, 180),
           config: {
-            text: 'Hi! 👋 Welcome. What would you like to do?',
+            text: 'Hi! 👋 Welcome. Are you an existing customer or new here?',
+            footerText: 'Tap a button below to continue.',
             buttons: [
-              { id: 'prices', title: 'Prices', next: 'prices' },
-              { id: 'hours', title: 'Opening hours', next: 'hours' },
-              { id: 'talk', title: 'Talk to us', next: 'ai' },
+              { id: 'existing', title: 'Existing customer', next: 'tag_existing' },
+              { id: 'new', title: 'New customer', next: 'tag_new' },
             ],
-            saveAs: 'choice',
+            saveAs: 'customer_type',
           },
         },
-        { key: 'prices', type: 'ai_agent', position: at(-300, 320), config: { note: 'Answer about prices' } },
         {
-          key: 'hours',
-          type: 'end',
-          position: at(0, 320),
-          config: { text: 'We are open Mon–Sat, 10am to 7pm.' },
+          key: 'tag_existing',
+          type: 'tag_contact',
+          position: at(-320, 420),
+          config: { mode: 'add', tag: 'existing customer', next: 'team' },
         },
-        { key: 'ai', type: 'ai_agent', position: at(300, 320), config: { note: '' } },
+        {
+          key: 'tag_new',
+          type: 'tag_contact',
+          position: at(320, 420),
+          config: { mode: 'add', tag: 'new customer', next: 'ai' },
+        },
+        {
+          key: 'team',
+          type: 'human_handoff',
+          position: at(-320, 640),
+          config: { text: 'Thanks! Someone from our team will reply here shortly.' },
+        },
+        { key: 'ai', type: 'ai_agent', position: at(320, 640), config: { note: 'New customer' } },
+      ],
+    },
+  },
+  {
+    id: 'faq_bot',
+    name: 'FAQ bot',
+    description: 'Answer common questions automatically. The customer picks a topic from a list.',
+    triggerType: 'KEYWORD',
+    triggerConfig: { keywords: ['faq', 'help', 'menu'], match: 'exact' },
+    graph: {
+      nodes: [
+        { key: 'start', type: 'start', position: at(0, 0), config: { next: 'list' } },
+        {
+          key: 'list',
+          type: 'send_list',
+          position: at(0, 180),
+          config: {
+            text: 'What can I help you with?',
+            button: 'Choose a topic',
+            rows: [
+              { id: 'hours', title: 'Opening hours', section: 'Common questions', next: 'a_hours' },
+              { id: 'pricing', title: 'Pricing', section: 'Common questions', next: 'a_pricing' },
+              { id: 'refunds', title: 'Refund policy', section: 'Common questions', next: 'a_refunds' },
+              { id: 'human', title: 'Talk to a person', section: 'Other', next: 'team' },
+            ],
+          },
+        },
+        {
+          key: 'a_hours',
+          type: 'end',
+          position: at(-480, 460),
+          config: { text: 'We’re open Monday to Saturday, 10am to 7pm.' },
+        },
+        {
+          key: 'a_pricing',
+          type: 'end',
+          position: at(-160, 460),
+          config: { text: 'Prices are on our price list. Ask me about any item and I’ll tell you.' },
+        },
+        {
+          key: 'a_refunds',
+          type: 'end',
+          position: at(160, 460),
+          config: { text: 'Refunds are accepted within 7 days of purchase. Reply with your order number.' },
+        },
+        {
+          key: 'team',
+          type: 'human_handoff',
+          position: at(480, 460),
+          config: { text: 'Okay, a person from our team will reply here.' },
+        },
       ],
     },
   },
   {
     id: 'lead_capture',
     name: 'Lead capture',
-    description: 'Asks for name and phone, then saves a lead.',
+    description: 'Ask for name, phone and email, save a lead, then hand over to your team.',
     triggerType: 'KEYWORD',
     triggerConfig: { keywords: ['quote', 'price', 'enquiry'], match: 'contains' },
     graph: {
       nodes: [
-        { key: 'start', type: 'start', position: at(0, 0), config: { next: 'ask_name' } },
+        { key: 'start', type: 'start', position: at(0, 0), config: { next: 'intro' } },
+        {
+          key: 'intro',
+          type: 'send_message',
+          position: at(0, 160),
+          config: { text: 'Welcome! 👋 A few quick questions so we can help you faster.', next: 'ask_name' },
+        },
         {
           key: 'ask_name',
           type: 'ask_question',
-          position: at(0, 140),
+          position: at(0, 340),
           config: {
-            text: 'Happy to help! What is your name?',
+            text: 'What is your name?',
             saveAs: 'name',
             validation: 'any',
             retryText: 'Please type your name.',
@@ -70,26 +144,50 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         {
           key: 'ask_phone',
           type: 'ask_question',
-          position: at(0, 280),
+          position: at(0, 520),
           config: {
             text: 'Thanks {{name}}! Your phone number?',
             saveAs: 'phone',
             validation: 'phone',
             retryText: 'Please send a valid phone number.',
+            next: 'ask_email',
+          },
+        },
+        {
+          key: 'ask_email',
+          type: 'ask_question',
+          position: at(0, 700),
+          config: {
+            text: 'And your email address?',
+            saveAs: 'email',
+            validation: 'email',
+            retryText: 'That doesn’t look like an email. Please try again.',
             next: 'lead',
           },
         },
         {
           key: 'lead',
           type: 'save_lead',
-          position: at(0, 420),
-          config: { nameVar: 'name', phoneVar: 'phone', notes: 'From lead capture flow', next: 'bye' },
+          position: at(0, 880),
+          config: {
+            nameVar: 'name',
+            phoneVar: 'phone',
+            emailVar: 'email',
+            notes: 'From the lead capture flow',
+            next: 'tag',
+          },
+        },
+        {
+          key: 'tag',
+          type: 'tag_contact',
+          position: at(0, 1040),
+          config: { mode: 'add', tag: 'lead', next: 'bye' },
         },
         {
           key: 'bye',
-          type: 'end',
-          position: at(0, 560),
-          config: { text: 'Got it, {{name}}. We will call you soon.' },
+          type: 'human_handoff',
+          position: at(0, 1200),
+          config: { text: 'Got it, {{name}}. Our team will contact you soon.' },
         },
       ],
     },
@@ -97,7 +195,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
   {
     id: 'appointment_request',
     name: 'Appointment request',
-    description: 'Collects a preferred day and time slot.',
+    description: 'Collect a preferred day and time slot.',
     triggerType: 'KEYWORD',
     triggerConfig: { keywords: ['appointment', 'book'], match: 'contains' },
     graph: {
@@ -106,7 +204,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         {
           key: 'day',
           type: 'ask_question',
-          position: at(0, 140),
+          position: at(0, 180),
           config: {
             text: 'Which day suits you? (e.g. 12/12)',
             saveAs: 'day',
@@ -118,7 +216,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         {
           key: 'slot',
           type: 'send_buttons',
-          position: at(0, 280),
+          position: at(0, 360),
           config: {
             text: 'Morning, afternoon or evening?',
             buttons: [
@@ -132,7 +230,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         {
           key: 'name',
           type: 'ask_question',
-          position: at(0, 420),
+          position: at(0, 600),
           config: {
             text: 'Your name, please?',
             saveAs: 'name',
@@ -144,54 +242,15 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         {
           key: 'lead',
           type: 'save_lead',
-          position: at(0, 560),
+          position: at(0, 780),
           config: { nameVar: 'name', notes: 'Appointment: {{day}} {{slot}}', next: 'done' },
         },
         {
           key: 'done',
           type: 'end',
-          position: at(0, 700),
+          position: at(0, 940),
           config: { text: 'Thanks {{name}}! We will confirm {{day}} ({{slot}}) shortly.' },
         },
-      ],
-    },
-  },
-  {
-    id: 'faq_menu',
-    name: 'FAQ menu',
-    description: 'A list of common questions with answers.',
-    triggerType: 'KEYWORD',
-    triggerConfig: { keywords: ['faq', 'help'], match: 'exact' },
-    graph: {
-      nodes: [
-        { key: 'start', type: 'start', position: at(0, 0), config: { next: 'list' } },
-        {
-          key: 'list',
-          type: 'send_list',
-          position: at(0, 140),
-          config: {
-            text: 'Pick a question:',
-            button: 'Questions',
-            rows: [
-              { id: 'delivery', title: 'Do you deliver?', next: 'a_delivery' },
-              { id: 'payment', title: 'Payment options', next: 'a_payment' },
-              { id: 'other', title: 'Something else', next: 'ai' },
-            ],
-          },
-        },
-        {
-          key: 'a_delivery',
-          type: 'end',
-          position: at(-300, 320),
-          config: { text: 'Yes, we deliver across the city.' },
-        },
-        {
-          key: 'a_payment',
-          type: 'end',
-          position: at(0, 320),
-          config: { text: 'We accept UPI, cards and cash.' },
-        },
-        { key: 'ai', type: 'ai_agent', position: at(300, 320), config: { note: '' } },
       ],
     },
   },

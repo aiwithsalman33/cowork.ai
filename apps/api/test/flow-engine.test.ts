@@ -51,7 +51,7 @@ const MENU = g([
     key: 'check',
     type: 'condition',
     config: {
-      rules: [{ variable: 'email', op: 'contains', value: '@vip.com', next: 'vip' }],
+      rules: [{ subject: 'var', variable: 'email', op: 'contains', value: '@vip.com', next: 'vip' }],
       elseNext: 'lead',
     },
   },

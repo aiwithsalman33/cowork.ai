@@ -1,18 +1,22 @@
+/**
+ * Flows list. Adapted from wacrm (MIT, © 2026 Arnas Donauskas): src/app/(dashboard)/flows/page.tsx
+ * (list of flows with status and activation, template gallery for "New flow"). Changes: card
+ * gallery with channel icons, trigger summary, a prominent On/Off switch, 30-day run counts,
+ * plan usage with an upgrade prompt at the limit.
+ */
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, MoreHorizontal, Plus, Trash2, Workflow } from 'lucide-react';
+import { Copy, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, Workflow, Zap } from 'lucide-react';
 import { toast } from 'sonner';
-import type { FlowDTO } from '@cowork/shared';
+import type { ChannelDTO, FlowDTO } from '@cowork/shared';
 import { PageHeader, EmptyState, Skeleton } from '@/components/ui/misc';
-import { SectionCard } from '@/components/ui/card';
 import { StatusPill } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Button, IconButton } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { UsageMeter } from '@/components/ui/data';
 import {
   Dialog,
   DialogContent,
@@ -27,18 +31,160 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ChannelIcon } from '@/components/channel-badge';
 import { ApiError, del, get, patch, post } from '@/lib/api';
-import { timeAgo } from '@/lib/utils';
+import { cn, timeAgo } from '@/lib/utils';
 
 type ListRes = { flows: FlowDTO[]; usage: { used: number; limit: number | null } };
 type Tpl = { id: string; name: string; description: string; triggerType: string };
 
-const TRIGGER: Record<string, string> = {
-  KEYWORD: 'Keyword',
-  FIRST_MESSAGE: 'First message',
-  ANY_MESSAGE: 'Any message',
-  MANUAL: 'Manual',
-};
+function triggerSummary(f: FlowDTO) {
+  switch (f.triggerType) {
+    case 'KEYWORD': {
+      const kws = f.triggerConfig.keywords ?? [];
+      return kws.length
+        ? `When someone sends ${kws
+            .slice(0, 3)
+            .map((k) => `“${k}”`)
+            .join(', ')}${kws.length > 3 ? ` +${kws.length - 3}` : ''}`
+        : 'Keyword (none set)';
+    }
+    case 'FIRST_MESSAGE':
+      return 'A new customer’s first message';
+    case 'ANY_MESSAGE':
+      return 'Any message';
+    default:
+      return 'Started by you from the inbox';
+  }
+}
+
+function FlowCard({
+  f,
+  channels,
+  full,
+  onChanged,
+}: {
+  f: FlowDTO;
+  channels: ChannelDTO[];
+  full: boolean;
+  onChanged: () => void;
+}) {
+  const picked = f.channelIds.length ? channels.filter((c) => f.channelIds.includes(c.id)) : channels;
+  async function act(fn: () => Promise<unknown>, ok?: string) {
+    try {
+      await fn();
+      if (ok) toast.success(ok);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Something went wrong');
+    }
+    onChanged();
+  }
+  return (
+    <article
+      className={cn(
+        'flex flex-col rounded-2xl border bg-surface p-5 shadow-[0_1px_2px_rgba(15,31,22,0.04)] transition-shadow hover:shadow-md',
+        f.enabled && 'ring-1 ring-primary/30',
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+            f.enabled ? 'bg-primary text-white' : 'bg-primary-tint text-primary',
+          )}
+        >
+          <Workflow className="h-[18px] w-[18px]" strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <Link href={`/flows/${f.id}`} className="block truncate text-base font-semibold hover:text-primary">
+            {f.name}
+          </Link>
+          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+            {picked.length ? (
+              picked.slice(0, 4).map((c) => <ChannelIcon key={c.id} type={c.type} className="h-3.5 w-3.5" />)
+            ) : (
+              <span>No channels yet</span>
+            )}
+            <span>
+              ·{' '}
+              {f.channelIds.length
+                ? `${picked.length} channel${picked.length === 1 ? '' : 's'}`
+                : 'All channels'}
+            </span>
+          </div>
+        </div>
+        <Switch
+          checked={f.enabled}
+          disabled={f.status === 'DRAFT'}
+          onCheckedChange={(v) =>
+            act(() => patch(`/flows/${f.id}`, { enabled: v }), v ? 'Flow is on' : 'Flow is off')
+          }
+          aria-label={`Turn ${f.name} on or off`}
+        />
+      </div>
+
+      <p className="mt-4 flex items-center gap-2 text-sm text-foreground/80">
+        <Zap className="h-4 w-4 shrink-0 text-amber-500" strokeWidth={1.75} /> {triggerSummary(f)}
+      </p>
+
+      <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-surface-muted/70 p-3 text-center">
+        {[
+          ['Started', f.stats.runs30d],
+          ['Completed', f.stats.completed30d],
+          ['Handed off', f.stats.handedOff30d],
+        ].map(([l, v]) => (
+          <div key={l as string}>
+            <dt className="text-[11px] text-muted-foreground">{l}</dt>
+            <dd className="tabular text-lg font-semibold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-4 flex items-center gap-2">
+        {f.status === 'DRAFT' ? (
+          <StatusPill variant="secondary">Draft</StatusPill>
+        ) : f.hasUnpublishedChanges ? (
+          <StatusPill variant="warning">Live v{f.publishedVersion} · edits pending</StatusPill>
+        ) : (
+          <StatusPill variant="success">Live v{f.publishedVersion}</StatusPill>
+        )}
+        <span className="truncate text-xs text-muted-foreground">
+          {f.stats.lastRunAt ? `Last run ${timeAgo(f.stats.lastRunAt)}` : 'No runs yet'} · 30 days
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button asChild size="sm" variant="ghost">
+            <Link href={`/flows/${f.id}`}>
+              <Pencil /> Edit
+            </Link>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label={`More actions for ${f.name}`} size="sm">
+                <MoreHorizontal />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                disabled={full}
+                onSelect={() => act(() => post(`/flows/${f.id}/duplicate`), 'Duplicated')}
+              >
+                <Copy /> Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  confirm(`Delete "${f.name}"? Chats running it will stop.`) &&
+                  act(() => del(`/flows/${f.id}`), 'Deleted')
+                }
+              >
+                <Trash2 /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export default function FlowsPage() {
   const qc = useQueryClient();
@@ -51,18 +197,13 @@ export default function FlowsPage() {
     queryKey: ['flow-templates'],
     queryFn: () => get<{ templates: Tpl[] }>('/flows/templates'),
   });
+  const channels = useQuery({
+    queryKey: ['channels'],
+    queryFn: () => get<{ channels: ChannelDTO[] }>('/channels'),
+  });
   const reload = () => qc.invalidateQueries({ queryKey: ['flows'] });
-  const full = !!data && data.usage.limit !== null && data.usage.used >= data.usage.limit;
-
-  async function act(fn: () => Promise<unknown>, ok?: string) {
-    try {
-      await fn();
-      if (ok) toast.success(ok);
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Something went wrong');
-    }
-    reload();
-  }
+  const limit = data?.usage.limit ?? null;
+  const full = !!data && limit !== null && data.usage.used >= limit;
 
   async function create() {
     try {
@@ -80,113 +221,74 @@ export default function FlowsPage() {
     <div>
       <PageHeader
         title="Flows"
-        description="Guided chats with buttons, lists and questions. They run before the AI."
-        breadcrumbs={[{ label: 'Automation' }, { label: 'Flows' }]}
+        description="Guided chats with buttons, lists and questions on WhatsApp and Telegram. Flows run before your AI agent."
         actions={
-          <Button onClick={() => setCreating(true)} disabled={full}>
-            <Plus /> New flow
-          </Button>
+          <div className="flex items-center gap-3">
+            {data && (
+              <span className="tabular text-sm text-muted-foreground">
+                {data.usage.used} / {limit === null ? '∞' : limit} flows
+              </span>
+            )}
+            <Button onClick={() => setCreating(true)} disabled={full}>
+              <Plus /> New flow
+            </Button>
+          </div>
         }
       />
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
-        <SectionCard
-          title="Your flows"
-          description="Turn a flow on to use it. Lower priority numbers are checked first."
-        >
-          {isLoading ? (
-            <Skeleton className="h-24" />
-          ) : !data?.flows.length ? (
-            <EmptyState
-              icon={Workflow}
-              title="No flows yet"
-              description="Start from a template like a welcome menu or lead capture."
-              action={
-                <Button size="sm" onClick={() => setCreating(true)}>
-                  <Plus /> Create your first flow
-                </Button>
-              }
+
+      {full && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm">
+          <Sparkles className="h-5 w-5 text-amber-600" />
+          <span className="flex-1">
+            You’re using all {limit} flow{limit === 1 ? '' : 's'} on your plan. Upgrade to create more, or
+            delete one you don’t need.
+          </span>
+          <Button asChild size="sm">
+            <Link href="/billing">See plans</Link>
+          </Button>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-64 rounded-2xl" />
+          ))}
+        </div>
+      ) : !data?.flows.length ? (
+        <EmptyState
+          icon={Workflow}
+          title="Create your first flow"
+          description="Start from a template like a welcome menu or lead capture. Test it in the phone preview before it goes live."
+          action={
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> New flow
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {data.flows.map((f) => (
+            <FlowCard
+              key={f.id}
+              f={f}
+              channels={channels.data?.channels ?? []}
+              full={full}
+              onChanged={reload}
             />
-          ) : (
-            <div className="divide-y rounded-lg border">
-              {data.flows.map((f) => (
-                <div key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <Link
-                    href={`/flows/${f.id}`}
-                    className="min-w-0 flex-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <div className="truncate text-sm font-semibold hover:text-primary">{f.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {TRIGGER[f.triggerType]}
-                      {f.triggerType === 'KEYWORD' && f.triggerConfig.keywords.length
-                        ? `: ${f.triggerConfig.keywords.join(', ')}`
-                        : ''}{' '}
-                      · {f.stats.runs30d} runs (30 days), {f.stats.completed30d} completed · edited{' '}
-                      {timeAgo(f.updatedAt)}
-                    </div>
-                  </Link>
-                  {f.status === 'DRAFT' ? (
-                    <StatusPill variant="secondary">Draft</StatusPill>
-                  ) : f.hasUnpublishedChanges ? (
-                    <StatusPill variant="warning">Unpublished changes</StatusPill>
-                  ) : (
-                    <StatusPill variant="success">Published v{f.publishedVersion}</StatusPill>
-                  )}
-                  <Switch
-                    checked={f.enabled}
-                    disabled={f.status === 'DRAFT'}
-                    onCheckedChange={(v) =>
-                      act(() => patch(`/flows/${f.id}`, { enabled: v }), v ? 'Flow is on' : 'Flow is off')
-                    }
-                    aria-label={`Turn ${f.name} on or off`}
-                  />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton label="More" size="sm">
-                        <MoreHorizontal />
-                      </IconButton>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        disabled={full}
-                        onSelect={() => act(() => post(`/flows/${f.id}/duplicate`), 'Duplicated')}
-                      >
-                        <Copy /> Duplicate
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          confirm(`Delete "${f.name}"? Running chats will stop.`) &&
-                          act(() => del(`/flows/${f.id}`), 'Deleted')
-                        }
-                      >
-                        <Trash2 /> Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCard>
-        <SectionCard title="Usage">
-          {data ? (
-            <UsageMeter
-              label="Flows"
-              used={data.usage.used}
-              limit={data.usage.limit ?? Number.POSITIVE_INFINITY}
-            />
-          ) : (
-            <Skeleton className="h-10" />
-          )}
-        </SectionCard>
-      </div>
+          ))}
+        </div>
+      )}
 
       <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>New flow</DialogTitle>
-            <DialogDescription>Start blank or from a template.</DialogDescription>
+            <DialogDescription>
+              Start blank or from a template. You can change everything later.
+            </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
+          <div className="grid gap-4">
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -206,11 +308,14 @@ export default function FlowsPage() {
                     setTemplate(t.id || null);
                     if (!name.trim() && t.id) setName(t.name);
                   }}
-                  className={`rounded-lg border p-3 text-left text-sm transition-colors hover:border-primary ${(template ?? '') === t.id ? 'border-primary bg-primary-tint' : ''}`}
+                  className={cn(
+                    'rounded-2xl border p-4 text-left text-sm transition-colors hover:border-primary',
+                    (template ?? '') === t.id && 'border-primary bg-primary-tint',
+                  )}
                   aria-pressed={(template ?? '') === t.id}
                 >
                   <div className="font-semibold">{t.name}</div>
-                  <div className="text-xs text-muted-foreground">{t.description}</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">{t.description}</div>
                 </button>
               ))}
             </div>
@@ -219,7 +324,7 @@ export default function FlowsPage() {
             <Button variant="ghost" onClick={() => setCreating(false)}>
               Cancel
             </Button>
-            <Button onClick={create}>Create</Button>
+            <Button onClick={create}>Create flow</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

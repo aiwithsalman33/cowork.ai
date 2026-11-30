@@ -92,7 +92,7 @@ export function PersonalityTab() {
     setForm({ ...form, [k]: v });
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr] xl:grid-cols-1 2xl:grid-cols-[1.4fr_1fr]">
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-4">
           <div>

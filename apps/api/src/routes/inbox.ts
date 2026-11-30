@@ -49,8 +49,28 @@ export async function inboxRoutes(app: FastifyInstance) {
       take: 40,
       ...(q.cursor ? { skip: 1, cursor: { id: q.cursor } } : {}),
     });
+    const ids = rows.map((r) => r.id);
+    const [lastMsgs, runs] = await Promise.all([
+      req.db.message.findMany({
+        where: { conversationId: { in: ids } },
+        orderBy: { createdAt: 'desc' },
+        distinct: ['conversationId'],
+        select: { conversationId: true, direction: true },
+      }),
+      req.db.flowRun.findMany({
+        where: { conversationId: { in: ids }, status: 'ACTIVE' },
+        select: { conversationId: true },
+      }),
+    ]);
+    const lastDir = new Map(lastMsgs.map((m) => [m.conversationId, m.direction]));
+    const flowing = new Set(runs.map((r) => r.conversationId));
     return {
-      conversations: rows.map(toConversationDTO),
+      conversations: rows.map((r) => ({
+        ...toConversationDTO(r),
+        needsReply: lastDir.get(r.id) === 'IN',
+        flowActive: flowing.has(r.id),
+        tags: r.contact.tags,
+      })),
       nextCursor: rows.length === 40 ? rows[rows.length - 1]!.id : null,
     };
   });
@@ -82,7 +102,17 @@ export async function inboxRoutes(app: FastifyInstance) {
     return {
       conversation: toConversationDTO(convo),
       summary: convo.summary,
-      contact: { profile: convo.contact.profile, summary: convo.contact.summary },
+      contact: {
+        profile: convo.contact.profile,
+        summary: convo.contact.summary,
+        tags: convo.contact.tags,
+        firstSeenAt: convo.contact.firstSeenAt.toISOString(),
+        lead: await req.db.lead.findFirst({
+          where: { contactId: convo.contactId },
+          orderBy: { createdAt: 'desc' },
+          select: { name: true, phone: true, email: true, interest: true, notes: true, createdAt: true },
+        }),
+      },
       messages: dto,
     };
   });
@@ -203,8 +233,18 @@ export async function inboxRoutes(app: FastifyInstance) {
   });
 
   app.get('/leads', async (req) => {
-    const leads = await req.db.lead.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
-    return { leads };
+    const leads = await req.db.lead.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { contact: { select: { tags: true, channelType: true } } },
+    });
+    return {
+      leads: leads.map(({ contact, ...l }) => ({
+        ...l,
+        tags: contact?.tags ?? [],
+        source: contact?.channelType ?? null,
+      })),
+    };
   });
 
   /** All leads as CSV (spreadsheet-safe: cells starting with = + - @ are prefixed with '). */
@@ -227,8 +267,26 @@ export async function inboxRoutes(app: FastifyInstance) {
 
   // ---------------- Learning (customer memory) ----------------
   app.get('/learning', async (req) => {
-    const { page, pageSize } = parse(paginationSchema, req.query);
-    const where = { OR: [{ summary: { not: '' } }, { NOT: { profile: { equals: {} } } }] };
+    const { page, pageSize, search } = parse(
+      paginationSchema.extend({ search: z.string().trim().max(100).optional() }),
+      req.query,
+    );
+    const where = {
+      AND: [
+        { OR: [{ summary: { not: '' } }, { NOT: { profile: { equals: {} } } }] },
+        ...(search
+          ? [
+              {
+                OR: [
+                  { name: { contains: search, mode: 'insensitive' as const } },
+                  { phone: { contains: search } },
+                  { summary: { contains: search, mode: 'insensitive' as const } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
     const [items, total, contacts] = await Promise.all([
       req.db.contact.findMany({
         where,
@@ -278,10 +336,17 @@ export async function inboxRoutes(app: FastifyInstance) {
       z.object({
         level: z.enum(['ALL', 'INFO', 'WARN', 'ERROR']).default('ALL'),
         page: z.coerce.number().int().min(1).default(1),
+        /** event type prefix, e.g. "flow." or "reply." */
+        type: z.string().trim().max(60).optional(),
+        days: z.coerce.number().int().min(1).max(90).optional(),
       }),
       req.query,
     );
-    const where = q.level === 'ALL' ? {} : { level: q.level };
+    const where = {
+      ...(q.level === 'ALL' ? {} : { level: q.level }),
+      ...(q.type ? { type: { startsWith: q.type } } : {}),
+      ...(q.days ? { createdAt: { gte: new Date(Date.now() - q.days * 86_400_000) } } : {}),
+    };
     const [items, total] = await Promise.all([
       req.db.eventLog.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * 50, take: 50 }),
       req.db.eventLog.count({ where }),

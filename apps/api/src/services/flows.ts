@@ -17,6 +17,9 @@ import {
   type RunState,
   type StepResult,
   type TriggerConfig,
+  checkRunTimeout,
+  resolveFallback,
+  type FallbackConfig,
 } from '@cowork/shared';
 import { prisma } from '../db/client.js';
 import { logger, scrubSecrets } from '../lib/logger.js';
@@ -98,6 +101,18 @@ async function perform(ctx: Ctx, runId: string, a: FlowAction) {
         sendInteractive(ctx.channel, to, a),
       );
       return;
+    case 'tag': {
+      const tags = new Set(ctx.contact.tags ?? []);
+      if (a.mode === 'remove') {
+        for (const t of [...tags]) if (t.toLowerCase() === a.tag.toLowerCase()) tags.delete(t);
+      } else {
+        tags.add(a.tag);
+      }
+      const next = [...tags].slice(0, 50);
+      await prisma.contact.update({ where: { id: ctx.contact.id }, data: { tags: next } });
+      ctx.contact.tags = next;
+      return;
+    }
     case 'save_lead':
       await prisma.lead.create({
         data: {
@@ -215,7 +230,11 @@ async function createRun(tx: Prisma.TransactionClient, flow: Flow, ctx: Ctx): Pr
       contactId: ctx.contact.id,
       channelId: ctx.channel.id,
       currentNodeKey: initialState(flow.published as unknown as FlowGraph).nodeKey,
-      vars: { name: ctx.contact.name ?? '', phone: ctx.contact.phone ?? '' },
+      vars: {
+        name: ctx.contact.name ?? '',
+        phone: ctx.contact.phone ?? '',
+        contact_tags: (ctx.contact.tags ?? []).join(','),
+      },
     },
   });
 }
@@ -227,6 +246,7 @@ async function startAndStep(tx: Prisma.TransactionClient, flow: Flow, ctx: Ctx) 
   });
   const res = step(flow.published as unknown as FlowGraph, runState(run), null, {
     fallback: flow.fallbackPolicy as FallbackPolicy,
+    fallbackConfig: (flow.fallbackConfig ?? undefined) as Partial<FallbackConfig> | undefined,
   });
   await applyStep(tx, run, res);
   return { run, res };
@@ -295,6 +315,7 @@ export async function handleInboundFlows(
         }
         const res = step(active.graph as unknown as FlowGraph, runState(active), input, {
           fallback: (flow?.fallbackPolicy ?? 'reprompt') as FallbackPolicy,
+          fallbackConfig: (flow?.fallbackConfig ?? undefined) as Partial<FallbackConfig> | undefined,
         });
         await applyStep(tx, active, res);
         return { run: active, res };
@@ -440,16 +461,30 @@ export async function cancelRunsForFlow(flowId: string, reason: string) {
 
 /* ---------------- minute tick ---------------- */
 
-/** Resumes due wait nodes and times out questions left unanswered for 24 hours. */
+/** Resumes due wait nodes and times out questions left unanswered past the flow's timeout. */
 export async function tickFlows(now = new Date()) {
-  const timedOut = await prisma.flowRun.updateMany({
-    where: {
-      status: 'ACTIVE',
-      waiting: true,
-      waitingSince: { lt: new Date(now.getTime() - QUESTION_TIMEOUT_MS) },
+  // per-flow timeout (wacrm-style policy, default 24 h, max 72 h); only runs older than 1 h are checked
+  const waiting = await prisma.flowRun.findMany({
+    where: { status: 'ACTIVE', waiting: true, waitingSince: { lt: new Date(now.getTime() - 3_600_000) } },
+    select: {
+      id: true,
+      waitingSince: true,
+      flow: { select: { fallbackPolicy: true, fallbackConfig: true } },
     },
-    data: { status: 'TIMED_OUT', endedAt: now, endReason: 'no_answer_24h' },
+    take: 500,
   });
+  let timedOutCount = 0;
+  for (const r of waiting) {
+    const cfg = resolveFallback(r.flow.fallbackPolicy, r.flow.fallbackConfig);
+    const check = checkRunTimeout(r.waitingSince!, cfg, now);
+    if (!check.timedOut) continue;
+    const res = await prisma.flowRun.updateMany({
+      where: { id: r.id, status: 'ACTIVE' },
+      data: { status: 'TIMED_OUT', endedAt: now, endReason: `no_answer_${cfg.timeoutHours}h` },
+    });
+    timedOutCount += res.count;
+  }
+  const timedOut = { count: timedOutCount };
   const due = await prisma.flowRun.findMany({
     where: { status: 'ACTIVE', resumeAt: { lte: now } },
     take: 50,
@@ -466,6 +501,7 @@ export async function tickFlows(now = new Date()) {
         if (!fresh || fresh.status !== 'ACTIVE' || !fresh.resumeAt || fresh.resumeAt > now) return null;
         const res = step(fresh.graph as unknown as FlowGraph, runState(fresh), null, {
           fallback: (flow?.fallbackPolicy ?? 'reprompt') as FallbackPolicy,
+          fallbackConfig: (flow?.fallbackConfig ?? undefined) as Partial<FallbackConfig> | undefined,
           now,
         });
         await applyStep(tx, fresh, res);

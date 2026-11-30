@@ -4,7 +4,10 @@ import { cn } from '@/lib/utils';
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-xl border bg-surface text-card-foreground shadow-xs', className)}
+      className={cn(
+        'rounded-2xl border border-border/80 bg-surface text-card-foreground shadow-[0_1px_2px_rgba(15,31,22,0.04)]',
+        className,
+      )}
       {...props}
     />
   );
@@ -46,14 +49,14 @@ export function SectionCard({
 }) {
   return (
     <Card className={className}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-6 pt-5">
         <div className="min-w-0">
           <h2 className="font-display text-base font-semibold">{title}</h2>
           {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
-      <div className="p-5">{children}</div>
+      <div className="px-6 pb-6 pt-4">{children}</div>
     </Card>
   );
 }

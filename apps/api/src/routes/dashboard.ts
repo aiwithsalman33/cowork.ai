@@ -1,8 +1,55 @@
 import type { FastifyInstance } from 'fastify';
+import { Prisma } from '@prisma/client';
+import { prisma } from '../db/client.js';
 import { IMPACT, type DashboardDTO } from '@cowork/shared';
 import { authenticate, user } from '../plugins/auth.js';
 import { isPlanActive, limitsFor, messagesThisMonth } from '../services/plan.js';
 import { toChannelDTO, toConversationDTO } from '../services/dto.js';
+
+type DayRow = { day: Date; n: number };
+
+/** Daily counts for the last 30 UTC days from one table (raw SQL, always filtered by userId). */
+async function daily(
+  table: 'Message' | 'Conversation' | 'Lead' | 'FlowRun',
+  userId: string,
+  column: string,
+  extra = Prisma.empty,
+) {
+  const rows = await prisma.$queryRaw<DayRow[]>(Prisma.sql`
+    SELECT date_trunc('day', ${Prisma.raw(`"${column}"`)}) AS day, count(*)::int AS n
+    FROM ${Prisma.raw(`"${table}"`)}
+    WHERE "userId" = ${userId} AND ${Prisma.raw(`"${column}"`)} >= now() - interval '30 days' ${extra}
+    GROUP BY 1`);
+  return new Map(rows.map((r) => [r.day.toISOString().slice(0, 10), r.n]));
+}
+
+async function series(userId: string): Promise<DashboardDTO['series']> {
+  const [inM, outM, conv, ai, leads, runs] = await Promise.all([
+    daily('Message', userId, 'createdAt', Prisma.sql`AND "direction" = 'IN'`),
+    daily('Message', userId, 'createdAt', Prisma.sql`AND "direction" = 'OUT'`),
+    daily('Conversation', userId, 'createdAt'),
+    daily('Message', userId, 'createdAt', Prisma.sql`AND "direction" = 'OUT' AND "role" = 'ASSISTANT'`),
+    daily('Lead', userId, 'createdAt'),
+    daily('FlowRun', userId, 'startedAt'),
+  ]);
+  const out: DashboardDTO['series'] = [];
+  const today = new Date();
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i))
+      .toISOString()
+      .slice(0, 10);
+    out.push({
+      date: d,
+      messagesIn: inM.get(d) ?? 0,
+      messagesOut: outM.get(d) ?? 0,
+      conversations: conv.get(d) ?? 0,
+      aiReplies: ai.get(d) ?? 0,
+      leads: leads.get(d) ?? 0,
+      flowRuns: runs.get(d) ?? 0,
+    });
+  }
+  return out;
+}
 
 function startOfToday(): Date {
   const d = new Date();
@@ -33,6 +80,9 @@ export async function dashboardRoutes(app: FastifyInstance) {
       recent,
       skills,
       monthUsed,
+      knowledgeCount,
+      flowCount,
+      daySeries,
     ] = await Promise.all([
       db.agent.findFirst(),
       db.apiKey.count(),
@@ -52,6 +102,9 @@ export async function dashboardRoutes(app: FastifyInstance) {
       }),
       db.userSkill.findMany({ where: { enabled: true }, include: { skill: true }, take: 50 }),
       messagesThisMonth(u.id),
+      db.knowledgeDocument.count(),
+      db.flow.count({ where: { status: 'PUBLISHED' } }),
+      series(u.id),
     ]);
 
     const planActive = isPlanActive(u);
@@ -88,7 +141,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
         aiKey: keyCount > 0 && !!agent?.provider,
         channel: connected,
         testMessage: userMessages > 0,
+        knowledge:
+          knowledgeCount > 0 ||
+          !!(agent?.businessDetails || agent?.productsServices || agent?.commonQuestions),
+        flow: flowCount > 0,
       },
+      series: daySeries,
       recentConversations: recent.map(toConversationDTO),
       activeSkills: skills.map((s) => ({ slug: s.skill.slug, name: s.skill.name, icon: s.skill.icon })),
       channels: channels.map(toChannelDTO),

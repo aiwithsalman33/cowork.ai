@@ -251,6 +251,7 @@ export async function seedDemo() {
       csvUrl: 'https://docs.google.com/spreadsheets/d/1DemoDemoDemoDemoDemoDemoDemo/export?format=csv',
       columnMap: { name: 'Product', price: 'Price', stock: 'Stock', category: 'Category' },
       status: 'READY',
+      autoSync: false,
       rowCount: 6,
       lastSyncedAt: ago(20 * 60_000),
     },

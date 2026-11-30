@@ -1,28 +1,28 @@
 @import 'tailwindcss';
 
 /*
- * CoWork AI design tokens — light theme only (Features v2, Phase 1).
+ * CoWork AI design tokens — light theme only. v3 "Fresh mint, calm and premium".
  * New names (surface, border-strong, primary-tint, accents …) plus the older names the existing
  * pages use (card, muted, accent, input, sidebar …), mapped onto the same palette.
  */
 :root {
   /* surfaces */
-  --background: #f6faf7;
+  --background: #f7faf8;
   --surface: #ffffff;
-  --surface-muted: #f1f7f3;
-  --border: #e2ece5;
-  --border-strong: #cfddd3;
+  --surface-muted: #f2f7f4;
+  --border: #e6eee9;
+  --border-strong: #d3e0d8;
 
   /* text */
   --foreground: #0f1f16;
-  --muted-foreground: #5b6b61;
+  --muted-foreground: #5e6e64;
 
   /* brand */
   --primary: #15803d;
   --primary-hover: #166534;
   --primary-foreground: #ffffff;
-  --primary-soft: #dcfce7;
-  --primary-tint: #f0fdf4;
+  --primary-soft: #bbf7d0;
+  --primary-tint: #ecfdf3;
   --ring: #22c55e;
 
   /* accents (charts, badges) and their 10% tints */
@@ -64,8 +64,8 @@
   --chart-4: var(--violet);
 
   /* shape and depth */
-  --radius: 0.75rem;
-  --shadow-color: rgb(16 60 32 / 0.06);
+  --radius: 1rem;
+  --shadow-color: rgb(15 31 22 / 0.05);
   --shadow-xs: 0 1px 2px var(--shadow-color);
   --shadow-md: 0 4px 12px var(--shadow-color), 0 1px 3px var(--shadow-color);
   --shadow-lg: 0 16px 40px rgb(16 60 32 / 0.1), 0 2px 6px var(--shadow-color);

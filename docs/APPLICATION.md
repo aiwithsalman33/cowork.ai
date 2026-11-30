@@ -381,6 +381,8 @@ Flows (`flows` flag): `Flow` (draft + published snapshot, version, trigger, prio
 
 Leads: `GET /api/leads` (latest 200) and `GET /api/leads.csv` (all, UTF-8 BOM, cells starting with = + - @ prefixed with '). Page: `/leads`.
 
+v3: knowledge sources — `POST /api/knowledge/spreadsheets/preview`, `POST /api/knowledge/spreadsheets` (CSV/XLSX as Information or Products; `ProductSource.kind FILE_UPLOAD`), `POST /api/knowledge/sheets` (linked sheet as Information; `KnowledgeDocument.sourceKind` GOOGLE_SHEET / PUBLIC_SHEET, re-synced by the minute tick), `POST /api/knowledge/documents/:id/sync`, `GET /api/knowledge/sources`, `POST /api/knowledge/test`. Flows — new `tag_contact` node (`Contact.tags`), `Flow.fallbackConfig` (reprompts, exhaust action, timeout ≤ 72 h), builder ported from wacrm (see THIRD_PARTY_NOTICES.md). Dashboard adds a 30-day `series`; inbox list adds `needsReply` / `flowActive`; `GET /api/logs` accepts `type` and `days`; `GET /api/learning` accepts `search`; `GET /api/billing` adds flows / documents / product-row usage. Pages: `/flows`, `/flows/[id]` (full-bleed), `/leads`, `/knowledge`, Help at `/docs`. Schedules removed.
+
 Feature flags for v2 features: `flows`, `knowledge_docs`, `product_sheets` — created OFF in production and ON in development/tests (a missing row behaves the same way); `/api/auth/me` returns them as `user.features`. Turn them on in Admin → Feature flags.
 
 ---

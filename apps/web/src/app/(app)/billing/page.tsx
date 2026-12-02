@@ -27,6 +27,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { PaymentStatusPill, paymentAmount, providerLabel } from '@/components/payments';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { get, post } from '@/lib/api';
+import { soldOnline } from '@/lib/plans';
 import { useAction, useMe } from '@/lib/hooks';
 import { cn, formatDateTime } from '@/lib/utils';
 
@@ -71,6 +72,17 @@ function BillingPage() {
   const { data: me } = useMe();
   const { data, isLoading } = useQuery({ queryKey: ['billing'], queryFn: () => get<BillingRes>('/billing') });
   const [buying, setBuying] = useState<PlanJSON | null>(null);
+  const params = useSearchParams();
+  const router = useRouter();
+  const buy = params.get('buy');
+
+  // "Get <plan>" on the pricing page links here with ?buy=<plan>: open that plan's checkout once
+  useEffect(() => {
+    if (!buy || !data) return;
+    const plan = data.plans.find((p) => p.id === buy);
+    if (plan && soldOnline(data.billingEnabled, plan)) setBuying(plan);
+    router.replace('/billing', { scroll: false });
+  }, [buy, data, router]);
 
   if (isLoading || !data) return <Skeleton className="h-96 rounded-xl" />;
   const current = data.plans.find((p) => p.id === data.plan)!;
@@ -183,7 +195,7 @@ function BillingPage() {
                       : 'Trial used'
                     : 'Included at signup'}
                 </Button>
-              ) : !data.billingEnabled ? (
+              ) : !soldOnline(data.billingEnabled, p) ? (
                 <Button className="mt-6" variant={highlight ? 'default' : 'outline'} asChild>
                   <a
                     href={whatsappLink(

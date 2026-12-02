@@ -24,7 +24,9 @@ export function proxy(req: NextRequest) {
   if (APP_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) && !hasSession) {
     const url = req.nextUrl.clone();
     url.pathname = '/login';
-    url.searchParams.set('next', pathname);
+    url.search = '';
+    // keep the query so a deep link like /billing?buy=STARTER survives the sign-in
+    url.searchParams.set('next', pathname + req.nextUrl.search);
     return NextResponse.redirect(url);
   }
   if ((pathname === '/login' || pathname === '/signup') && req.cookies.has('pa_at')) {

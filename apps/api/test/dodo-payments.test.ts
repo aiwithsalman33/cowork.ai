@@ -136,16 +136,24 @@ describe('Dodo checkout', () => {
 
   it('is refused while billing is off, and while an admin is viewing as the user', async () => {
     const s = await signup();
+    const app = await getApp();
     env.BILLING_ENABLED = false;
     try {
       const off = await call(s, 'POST', '/api/billing/checkout', { plan: 'STARTER' });
       expect(off.statusCode).toBe(400);
       expect(off.json().error).toMatch(/not switched on/);
       expect((await call(s, 'GET', '/api/billing')).json().billingEnabled).toBe(false);
+      // the pricing page uses this to show WhatsApp instead of a checkout link
+      expect((await app.inject({ method: 'GET', url: '/api/public/plans' })).json().billingEnabled).toBe(
+        false,
+      );
     } finally {
       env.BILLING_ENABLED = true;
     }
     expect((await call(s, 'GET', '/api/billing')).json().billingEnabled).toBe(true);
+    const pub = (await app.inject({ method: 'GET', url: '/api/public/plans' })).json();
+    expect(pub.billingEnabled).toBe(true);
+    expect(pub.plans.find((p: { id: string }) => p.id === 'STARTER').dodoProductId).toMatch(/^pdt_/);
 
     const admin = await adminSession();
     const imp = await call(admin, 'POST', `/api/admin/users/${s.userId}/impersonate`);

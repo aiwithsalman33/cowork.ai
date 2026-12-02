@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
 import { BRAND, limitLines, whatsappLink } from '@cowork/shared';
 import { Button } from '@/components/ui/button';
-import { usePublicPlans } from '@/lib/plans';
+import { soldOnline, usePublicBillingEnabled, usePublicPlans } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
 export function PricingCards() {
   const plans = usePublicPlans();
+  const billingEnabled = usePublicBillingEnabled();
   return (
     <div className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
       {plans.map((p) => {
@@ -59,6 +60,9 @@ export function PricingCards() {
             >
               {free ? (
                 <Link href="/signup">Start free trial</Link>
+              ) : soldOnline(billingEnabled, p) ? (
+                // signed-out visitors are sent to /login and come back here with the checkout open
+                <Link href={`/billing?buy=${p.id}`}>Get {p.name}</Link>
               ) : (
                 <a
                   href={whatsappLink(`Hi! I'm interested in the ${BRAND.name} ${p.name} plan.`)}

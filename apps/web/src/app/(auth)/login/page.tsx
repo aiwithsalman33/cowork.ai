@@ -29,9 +29,9 @@ function LoginForm() {
       const res = await post<{ user: MeDTO }>('/auth/login', { email, password: fd.get('password') });
       qc.setQueryData(['me'], res.user);
       const next = params.get('next');
-      router.replace(
-        next && next.startsWith('/') ? next : res.user.role === 'ADMIN' ? '/admin' : '/dashboard',
-      );
+      // same-site paths only: "//host" and "/\host" would leave the site
+      const safe = next && /^\/(?![/\\])/.test(next) ? next : null;
+      router.replace(safe ?? (res.user.role === 'ADMIN' ? '/admin' : '/dashboard'));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') setUnverified(email);
       else toast.error(err instanceof Error ? err.message : 'Login failed');

@@ -4,11 +4,12 @@ import { allPlansJSON } from '../services/plans.js';
 import { maintenanceOn, READ_ONLY } from '../services/maintenance.js';
 import { prisma } from '../db/client.js';
 import { parse } from '../lib/validate.js';
+import { billingEnabled } from './billing.js';
 
 /** Unauthenticated endpoints used by the marketing site. */
 export async function publicRoutes(app: FastifyInstance) {
-  /** Live plan details for the pricing section. */
-  app.get('/plans', async () => ({ plans: allPlansJSON() }));
+  /** Live plan details for the pricing section, and whether plans can be bought online. */
+  app.get('/plans', async () => ({ plans: allPlansJSON(), billingEnabled: billingEnabled() }));
 
   /** Shown as a banner in the app while maintenance is on. */
   app.get('/status', async () => ({ readOnly: await maintenanceOn(READ_ONLY) }));

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encrypt } from '../src/lib/crypto.js';
 import { call, prisma, signup } from './helpers.js';
+import { resetProductIds, setProductIds } from './dodo-fake.js';
 
 const respond = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -9,13 +10,18 @@ afterEach(() => vi.restoreAllMocks());
 describe('error responses (M12)', () => {
   it('a payment-provider failure is a generic 502, details stay in the logs', async () => {
     const s = await signup();
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      respond(500, { message: 'internal cashfree detail xyz' }),
-    );
-    const res = await call(s, 'POST', '/api/billing/checkout', { plan: 'STARTER', phone: '9876543210' });
-    expect(res.statusCode).toBe(502);
-    expect(res.json().error).toBe('Could not start the payment. Please try again.');
-    expect(res.body).not.toContain('xyz');
+    await setProductIds();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        respond(500, { message: 'internal provider detail xyz' }),
+      );
+      const res = await call(s, 'POST', '/api/billing/checkout', { plan: 'STARTER' });
+      expect(res.statusCode).toBe(502);
+      expect(res.json().error).toBe('Could not start the payment. Please try again.');
+      expect(res.body).not.toContain('xyz');
+    } finally {
+      await resetProductIds();
+    }
   });
 
   it('an AI provider failure in the Skill Creator is a 503', async () => {

@@ -6,20 +6,25 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Clock,
   CreditCard,
   Crown,
+  Info,
   Loader2,
   MessageCircle,
+  RefreshCw,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import { BRAND, limitLines, whatsappLink, type PlanId, type PlanJSON } from '@cowork/shared';
+import { BRAND, limitLines, whatsappLink, type PaymentDTO, type PlanId, type PlanJSON } from '@cowork/shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader, Progress, Skeleton } from '@/components/ui/misc';
-import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tooltip } from '@/components/ui/tooltip';
+import { PaymentStatusPill, paymentAmount, providerLabel } from '@/components/payments';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { get, post } from '@/lib/api';
 import { useAction, useMe } from '@/lib/hooks';
@@ -32,7 +37,6 @@ type BillingRes = {
   trialEndsAt: string | null;
   subscriptionStatus: string | null;
   currentPeriodEnd: string | null;
-  pendingPlan: PlanId | null;
   usage: {
     messages: Usage;
     channels: Usage;
@@ -44,7 +48,7 @@ type BillingRes = {
   plans: PlanJSON[];
   billingEnabled: boolean;
   history: { id: string; message: string; createdAt: string; level: string }[];
-  payments: Payment[];
+  payments: PaymentDTO[];
 };
 
 function UsageRow({ label, u }: { label: string; u: Usage }) {
@@ -211,8 +215,9 @@ function BillingPage() {
       </div>
       {data.billingEnabled ? (
         <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-          <ShieldCheck className="h-3.5 w-3.5" /> Payments are processed securely by Cashfree (UPI, cards,
-          netbanking, wallets). One-time payment — nothing renews automatically.
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Payments are processed securely by Dodo Payments
+          (UPI, cards). Dodo Payments is the merchant of record for this purchase. One-time payment — nothing
+          renews automatically.
         </p>
       ) : (
         <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -243,15 +248,25 @@ function BillingPage() {
             {data.payments.map((p) => (
               <div key={p.orderId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <span>
-                  {data.plans.find((x) => x.id === p.plan)?.name ?? p.plan} · ₹
-                  {p.amountInr.toLocaleString('en-IN')} · {p.durationDays} days
-                  <span className="block text-xs text-muted-foreground">Order {p.orderId}</span>
+                  {data.plans.find((x) => x.id === p.plan)?.name ?? p.plan} · {paymentAmount(p)} ·{' '}
+                  {p.durationDays} days
+                  <span className="block text-xs text-muted-foreground">
+                    Order {p.orderId} ·{' '}
+                    <Tooltip
+                      side="top"
+                      content={p.providerPaymentId ? `Payment ID ${p.providerPaymentId}` : 'No payment ID'}
+                    >
+                      <span className="cursor-help underline decoration-dotted underline-offset-2">
+                        {providerLabel(p.provider)}
+                      </span>
+                    </Tooltip>
+                  </span>
                 </span>
                 <span className="flex items-center gap-3">
-                  <Badge variant={p.status === 'PAID' ? 'success' : 'destructive'}>
-                    {p.status === 'PAID' ? 'Paid' : 'Not completed'}
-                  </Badge>
-                  <span className="text-muted-foreground">{formatDateTime(p.paidAt ?? p.createdAt)}</span>
+                  <PaymentStatusPill status={p.status} />
+                  <span className="text-muted-foreground">
+                    {formatDateTime(p.refundedAt ?? p.paidAt ?? p.createdAt)}
+                  </span>
                 </span>
               </div>
             ))}
@@ -279,65 +294,51 @@ function BillingPage() {
   );
 }
 
-type Payment = {
-  orderId: string;
-  plan: PlanId;
-  amountInr: number;
-  durationDays: number;
-  status: 'CREATED' | 'PAID' | 'FAILED';
-  error: string | null;
-  paidAt: string | null;
-  createdAt: string;
-};
+/** Billing countries offered at checkout; India first (INR + UPI). Dodo accepts ISO alpha-2 codes. */
+const COUNTRIES = [
+  'IN',
+  'AE',
+  'AU',
+  'BD',
+  'BH',
+  'CA',
+  'DE',
+  'FR',
+  'GB',
+  'IE',
+  'KW',
+  'LK',
+  'MY',
+  'NL',
+  'NP',
+  'NZ',
+  'OM',
+  'QA',
+  'SA',
+  'SG',
+  'US',
+  'ZA',
+];
 
-type CashfreeSDK = (o: { mode: 'sandbox' | 'production' }) => {
-  checkout: (o: { paymentSessionId: string; redirectTarget?: '_self' }) => Promise<unknown>;
-};
-
-/** Loads Cashfree's checkout script once (https://sdk.cashfree.com/js/v3/cashfree.js). */
-function loadCashfree(): Promise<CashfreeSDK> {
-  const w = window as unknown as { Cashfree?: CashfreeSDK };
-  if (w.Cashfree) return Promise.resolve(w.Cashfree);
-  return new Promise((resolve, reject) => {
-    const el = document.createElement('script');
-    el.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-    el.onload = () => (w.Cashfree ? resolve(w.Cashfree) : reject(new Error('Cashfree did not load')));
-    el.onerror = () => reject(new Error('Could not load Cashfree checkout. Check your connection.'));
-    document.head.appendChild(el);
-  });
+function countryName(code: string) {
+  try {
+    return new Intl.DisplayNames(['en-IN'], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 }
 
 function CheckoutDialog({ plan, onClose }: { plan: PlanJSON; onClose: () => void }) {
-  const [phone, setPhone] = useState(() => {
-    try {
-      return localStorage.getItem('pa_pay_phone') ?? '';
-    } catch {
-      return '';
-    }
-  });
-  const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
-  const valid = /^[6-9]\d{9}$/.test(digits);
+  const [country, setCountry] = useState('IN');
   const pay = useAction(async () => {
-    const [order, Cashfree] = await Promise.all([
-      post<{ orderId: string; paymentSessionId: string; mode: 'sandbox' | 'production' }>(
-        '/billing/checkout',
-        {
-          plan: plan.id,
-          phone: digits,
-        },
-      ),
-      loadCashfree(),
-    ]);
-    try {
-      localStorage.setItem('pa_pay_phone', digits);
-    } catch {
-      /* optional convenience */
-    }
-    // leaves this page for Cashfree; the customer comes back to /billing?order_id=…
-    await Cashfree({ mode: order.mode }).checkout({
-      paymentSessionId: order.paymentSessionId,
-      redirectTarget: '_self',
+    const order = await post<{ orderId: string; checkoutUrl: string }>('/billing/checkout', {
+      plan: plan.id,
+      country,
     });
+    // leaves this page for Dodo's hosted checkout; the customer comes back to /billing?order=…
+    window.location.href = order.checkoutUrl;
+    // keep the button busy while the browser navigates away
+    await new Promise(() => undefined);
   }, {});
   return (
     <Dialog open onOpenChange={(o) => !o && !pay.isPending && onClose()}>
@@ -355,53 +356,79 @@ function CheckoutDialog({ plan, onClose }: { plan: PlanJSON; onClose: () => void
           </span>
         </div>
         <Field
-          label="Mobile number"
-          htmlFor="pay-phone"
-          hint="Cashfree needs it for the payment receipt."
-          error={phone && !valid ? 'Enter a valid 10-digit mobile number' : undefined}
+          label="Billing country"
+          htmlFor="pay-country"
+          hint={
+            country === 'IN'
+              ? 'Pay in rupees with UPI or a card.'
+              : 'Pay by card. Your bank may convert the amount to your currency.'
+          }
         >
-          <Input
-            id="pay-phone"
-            inputMode="tel"
-            autoComplete="tel-national"
-            placeholder="98765 43210"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
+          <Select value={country} onValueChange={setCountry}>
+            <SelectTrigger id="pay-country">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COUNTRIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {countryName(c)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
-        <Button
-          className="w-full"
-          size="lg"
-          disabled={!valid}
-          loading={pay.isPending}
-          onClick={() => pay.mutate(undefined)}
-        >
-          <CreditCard /> Pay ₹{plan.priceInr.toLocaleString('en-IN')} securely
+        <p className="text-xs text-muted-foreground">
+          Applicable taxes (such as GST) are calculated on the next page before you pay.
+        </p>
+        <Button className="w-full" size="lg" loading={pay.isPending} onClick={() => pay.mutate(undefined)}>
+          <CreditCard /> Continue to secure payment
         </Button>
-        <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <ShieldCheck className="h-3.5 w-3.5" /> UPI, cards, netbanking and wallets via Cashfree
+        <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Processed by Dodo Payments, the merchant of record
+          for this purchase.
         </p>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** After Cashfree sends the customer back: confirm the order, then show the result. */
+const POLL_MS = 2000;
+const POLL_FOR_MS = 60_000;
+const SLOW_POLL_MS = 15_000;
+
+/**
+ * After Dodo sends the customer back (/billing?order=…&payment_id=…&status=…): the server confirms
+ * the payment with Dodo; this page only shows what the server says.
+ */
 function PaymentReturn() {
   const params = useSearchParams();
   const router = useRouter();
   const qc = useQueryClient();
-  const orderId = params.get('order_id');
-  const { data } = useQuery({
-    queryKey: ['payment', orderId],
-    queryFn: () => get<{ payment: Payment }>(`/billing/orders/${encodeURIComponent(orderId!)}`),
-    enabled: !!orderId,
-    // the bank can take a few seconds to confirm
-    refetchInterval: (q) => (q.state.data?.payment.status === 'CREATED' ? 3000 : false),
+  const orderId = params.get('order');
+  const paymentId = params.get('payment_id');
+  const cancelled = params.get('cancelled') === '1';
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!orderId || cancelled) return;
+    setSlow(false);
+    const t = setTimeout(() => setSlow(true), POLL_FOR_MS);
+    return () => clearTimeout(t);
+  }, [orderId, cancelled]);
+  const { data, refetch, isFetching } = useQuery({
+    queryKey: ['payment', orderId, paymentId],
+    queryFn: () =>
+      get<{ payment: PaymentDTO }>(
+        `/billing/orders/${encodeURIComponent(orderId!)}${paymentId ? `?payment_id=${encodeURIComponent(paymentId)}` : ''}`,
+      ),
+    enabled: !!orderId && !cancelled,
+    // every 2 s for a minute, then every 15 s ("we'll update this page automatically")
+    refetchInterval: (q) =>
+      q.state.data?.payment.status === 'CREATED' ? (slow ? SLOW_POLL_MS : POLL_MS) : false,
   });
+  const billing = useQuery({ queryKey: ['billing'], queryFn: () => get<BillingRes>('/billing') });
   const status = data?.payment.status;
   useEffect(() => {
-    if (status === 'PAID') {
+    if (status && status !== 'CREATED') {
       qc.invalidateQueries({ queryKey: ['billing'] });
       qc.invalidateQueries({ queryKey: ['me'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -409,19 +436,33 @@ function PaymentReturn() {
   }, [status, qc]);
   if (!orderId) return null;
   const close = () => router.replace('/billing', { scroll: false });
+  const planName = data
+    ? (billing.data?.plans.find((p) => p.id === data.payment.plan)?.name ?? data.payment.plan)
+    : '';
+  const until = billing.data?.currentPeriodEnd;
+
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="text-center sm:max-w-sm">
-        {status === 'PAID' ? (
+        {cancelled ? (
+          <>
+            <XCircle className="mx-auto h-14 w-14 text-muted-foreground" />
+            <DialogTitle className="text-xl">Payment cancelled</DialogTitle>
+            <DialogDescription>
+              Nothing was charged. You can buy a plan whenever you’re ready.
+            </DialogDescription>
+            <Button onClick={close}>Back to plans</Button>
+          </>
+        ) : status === 'PAID' ? (
           <>
             <CheckCircle2 className="mx-auto h-14 w-14 text-success" />
             <DialogTitle className="text-xl">Payment successful</DialogTitle>
             <DialogDescription>
-              ₹{data!.payment.amountInr.toLocaleString('en-IN')} received. Your plan is active now.
+              Your {planName} plan is active{until ? ` until ${formatDateTime(until)}` : ''}.
             </DialogDescription>
             <Button onClick={close}>Continue</Button>
           </>
-        ) : status === 'FAILED' ? (
+        ) : status === 'FAILED' || status === 'CANCELLED' ? (
           <>
             <XCircle className="mx-auto h-14 w-14 text-destructive" />
             <DialogTitle className="text-xl">Payment not completed</DialogTitle>
@@ -430,14 +471,45 @@ function PaymentReturn() {
             </DialogDescription>
             <Button onClick={close}>Back to plans</Button>
           </>
+        ) : status === 'REVIEW' ? (
+          <>
+            <Clock className="mx-auto h-14 w-14 text-amber-600" />
+            <DialogTitle className="text-xl">We’re checking your payment</DialogTitle>
+            <DialogDescription>
+              Your payment was received but needs a quick check by our team. We’ll activate your plan shortly
+              — no need to pay again. Questions? WhatsApp {BRAND.phoneDisplay}.
+            </DialogDescription>
+            <Button onClick={close}>OK</Button>
+          </>
+        ) : status === 'REFUNDED' ? (
+          <>
+            <Info className="mx-auto h-14 w-14 text-sky-600" />
+            <DialogTitle className="text-xl">Payment refunded</DialogTitle>
+            <DialogDescription>This payment was refunded to your original payment method.</DialogDescription>
+            <Button onClick={close}>OK</Button>
+          </>
+        ) : slow ? (
+          <>
+            <Clock className="mx-auto h-12 w-12 text-primary" />
+            <DialogTitle className="text-xl">Still processing</DialogTitle>
+            <DialogDescription>
+              Your bank hasn’t confirmed the payment yet. We’ll update this page automatically, and your plan
+              starts as soon as it’s confirmed. Don’t pay again.
+            </DialogDescription>
+            <div className="flex justify-center gap-2">
+              <Button variant="outline" onClick={() => refetch()} loading={isFetching}>
+                <RefreshCw /> Refresh
+              </Button>
+              <Button variant="ghost" onClick={close}>
+                Close
+              </Button>
+            </div>
+          </>
         ) : (
           <>
             <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />
             <DialogTitle className="text-xl">Confirming your payment…</DialogTitle>
-            <DialogDescription>
-              This usually takes a few seconds. If you closed the payment page, it stays unpaid and you can
-              try again.
-            </DialogDescription>
+            <DialogDescription>This usually takes a few seconds.</DialogDescription>
             <Button variant="outline" onClick={close}>
               Close
             </Button>

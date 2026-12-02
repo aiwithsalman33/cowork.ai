@@ -38,6 +38,11 @@ export interface PlanDef {
   popular: boolean;
   limits: PlanLimits;
   features: string[];
+  /**
+   * Dodo Payments product (pdt_…) used at checkout: a one-time product with "Pay what you want"
+   * enabled, so the price set here is the price charged. null = can't be bought online yet.
+   */
+  dodoProductId: string | null;
 }
 
 export const TRIAL_DAYS = 7;
@@ -69,6 +74,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
       flows: 1,
     },
     features: ['Knowledge base & FAQ bot', 'Lead capture & appointments'],
+    dodoProductId: null,
   },
   STARTER: {
     id: 'STARTER',
@@ -94,6 +100,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
       flows: 5,
     },
     features: ['Google Sheets, Calendar & Gmail', 'Boss Mode (control by WhatsApp)'],
+    dodoProductId: null,
   },
   GROWTH: {
     id: 'GROWTH',
@@ -119,6 +126,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
       flows: Number.POSITIVE_INFINITY,
     },
     features: ['All features', 'WhatsApp templates (sync from Meta, use in AI bot)', 'Priority support'],
+    dodoProductId: null,
   },
 };
 

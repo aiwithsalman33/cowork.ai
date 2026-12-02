@@ -102,9 +102,13 @@ model User {
   bossTelegramIds        String[]   @default([])
   bossLinkCodeHash       String?
   bossLinkCodeExpiresAt  DateTime?
+  /// LEGACY: unused, drop after 2027-03-01
   razorpayCustomerId     String?
+  /// LEGACY: unused, drop after 2027-03-01
   razorpaySubscriptionId String?    @unique
+  /// 'paid' after a confirmed payment
   subscriptionStatus     String?
+  /// LEGACY: unused, drop after 2027-03-01
   pendingPlan            Plan?
   currentPeriodEnd       DateTime?
   lastLoginAt            DateTime?
@@ -599,27 +603,53 @@ model PlanSetting {
 }
 
 /**
- * One Cashfree order = one paid plan period.
+ * One order = one paid plan period (one-time payment, nothing renews).
+ * New rows are Dodo Payments; older rows (provider "cashfree") are kept read-only for history.
  */
 model Payment {
-  id           String    @id @default(cuid())
-  userId       String
-  orderId      String    @unique
-  plan         Plan
-  amountInr    Int
-  durationDays Int
+  id                String    @id @default(cuid())
+  userId            String
+  orderId           String    @unique
+  plan              Plan
   /**
-   * CREATED | PAID | FAILED
+   * expected price in rupees, before tax (copied from the plan at checkout)
    */
-  status       String    @default("CREATED")
-  cfPaymentId  String?
-  error        String?
-  paidAt       DateTime?
-  createdAt    DateTime  @default(now())
+  amountInr         Int
+  durationDays      Int
+  /**
+   * CREATED | PAID | FAILED | CANCELLED | REFUNDED | REVIEW
+   */
+  status            String    @default("CREATED")
+  /**
+   * "dodo" for new payments; "cashfree" for historical rows
+   */
+  provider          String    @default("cashfree")
+  /**
+   * Dodo payment_id (pay_…)
+   */
+  providerPaymentId String?
+  /**
+   * Dodo checkout session id (cks_…)
+   */
+  checkoutSessionId String?
+  currency          String    @default("INR")
+  /**
+   * what the provider actually charged, smallest unit (paise), tax included
+   */
+  amountPaidMinor   Int?
+  taxMinor          Int?
+  /// LEGACY: unused, drop after 2027-03-01
+  cfPaymentId       String?
+  error             String?
+  paidAt            DateTime?
+  refundedAt        DateTime?
+  createdAt         DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([providerPaymentId])
+  @@index([status, createdAt])
 }
 
 /**

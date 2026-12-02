@@ -3,7 +3,8 @@ import type { NextConfig } from 'next';
 const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 
 /**
- * Content-Security-Policy (M13). Cashfree checkout needs its SDK, API and payment pages.
+ * Content-Security-Policy (M13). Payments use Dodo Payments' hosted checkout by full-page redirect,
+ * so no third-party script, frame or form target is allowed.
  * Dev mode also needs 'unsafe-eval' for hot reload. Error reports may go to the Sentry host in
  * NEXT_PUBLIC_SENTRY_DSN (build-time).
  */
@@ -17,15 +18,14 @@ const sentryHost = (() => {
 const sentry = sentryHost ? ` https://${sentryHost}` : '';
 const CSP = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'"} https://sdk.cashfree.com`,
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'production' ? '' : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://*.cashfree.com${sentry}`,
-  'frame-src https://*.cashfree.com',
+  `connect-src 'self'${sentry}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  "form-action 'self' https://*.cashfree.com",
+  "form-action 'self'",
 ].join('; ');
 
 const config: NextConfig = {

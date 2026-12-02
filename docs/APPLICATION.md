@@ -1,6 +1,6 @@
 # CoWork AI — Application Reference
 
-AI co-worker that answers a business's customers on **WhatsApp and Telegram** 24×7: it uses the business's knowledge base, books appointments, captures leads, sends WhatsApp templates and remembers customers. Multi-tenant SaaS with a free trial, paid plans (Cashfree) and an admin panel.
+AI co-worker that answers a business's customers on **WhatsApp and Telegram** 24×7: it uses the business's knowledge base, books appointments, captures leads, sends WhatsApp templates and remembers customers. Multi-tenant SaaS with a free trial, paid plans (Dodo Payments) and an admin panel.
 
 - Production: `https://coworkai.zenautomations.in`
 - Repository layout: npm workspaces monorepo
@@ -23,7 +23,7 @@ Browser ──HTTPS──► Dokploy/Traefik (TLS) ──► Caddy :8080 ──�
                                                                 │  /api/*, /webhooks/*, /health
 Telegram ──webhook──► /webhooks/telegram/:channelId ────────────┤
 Meta (WhatsApp Cloud) ──webhook──► /webhooks/whatsapp/:id ──────┤
-Cashfree ──webhook──► /webhooks/cashfree ───────────────────────┤
+Dodo Payments ──webhook──► /webhooks/dodo ──────────────────────┤
 WhatsApp Web (Baileys socket, outbound) ◄───────────────────────┤
                                                                 ▼
                                     PostgreSQL 16 (app data + pg-boss queue schema "pgboss")
@@ -31,7 +31,7 @@ WhatsApp Web (Baileys socket, outbound) ◄────────────�
 
 - **One container** runs migrations, then the API and the web server (`docker/start.mjs`). If either exits, the container restarts.
 - The browser only talks to the web origin. Next.js rewrites `/api/*` to the API, so auth cookies stay first-party.
-- **Background work** (same API process): pg-boss queues `inbound-message`, `summarize-conversation`, `minute-tick` (flow waits/timeouts, product auto-sync, trial expiry), `knowledge-ingest`, `product-sync`; WhatsApp QR sockets; plan-settings refresh every 60 s.
+- **Background work** (same API process): pg-boss queues `inbound-message`, `summarize-conversation`, `minute-tick` (flow waits/timeouts, product auto-sync, trial expiry, daily expiry of unfinished checkouts), `knowledge-ingest`, `product-sync`, `billing-event` (payment webhooks); WhatsApp QR sockets; plan-settings refresh every 60 s.
 - Must run as **a single API replica** (WhatsApp QR sessions are files on a volume and one socket per number).
 
 ### Tech stack
@@ -44,7 +44,7 @@ WhatsApp Web (Baileys socket, outbound) ◄────────────�
 | WhatsApp | Meta Cloud API (official) and Baileys 7 (WhatsApp Web via QR, unofficial)          |
 | Telegram | Bot API webhooks                                                                   |
 | AI       | Bring-your-own key: OpenAI, Anthropic, Google, Groq, OpenRouter, DeepSeek, Mistral |
-| Payments | Cashfree Payment Gateway (one-time payment per plan period)                        |
+| Payments | Dodo Payments, merchant of record (one-time payment per plan period)               |
 | Email    | SMTP (Gmail app password) via nodemailer                                           |
 | Deploy   | GitHub Actions builds the image → GHCR (public) → Dokploy pulls; Caddy + Traefik   |
 
@@ -62,7 +62,7 @@ WhatsApp Web (Baileys socket, outbound) ◄────────────�
 1. **Sign up** (`POST /api/auth/signup`): account is created ready to use (email marked verified, approved), plan `TRIAL`, `trialEndsAt = now + trial days`. Default skills are enabled and an empty Agent is created. The admin gets an email if `ADMIN_EMAIL` and SMTP are set.
 2. **Sign in** with the same email and password.
 3. During the trial only the channels allowed by the Trial plan can be connected (default: Telegram).
-4. After the trial, the agent stops replying until the user **buys a plan** (Billing → Cashfree), or an admin changes the plan.
+4. After the trial, the agent stops replying until the user **buys a plan** (Billing → Dodo Payments), or an admin changes the plan.
 5. Admins can suspend, delete, change plan, extend a trial, or impersonate.
 
 ### Plans
@@ -148,25 +148,57 @@ Retries: up to 4 attempts with backoff for retryable errors; then FAILED + `repl
 
 Integrations → Channels → **Templates**: enter WABA ID once → **Sync from Meta** (also subscribes the app to the WABA webhooks) → templates stored in `WhatsAppTemplate`. **New template** submits to Meta for review. Sending supports text values (numbered `{{1}}` or named `{{customer_name}}`), media headers (image/video/document link), URL-button suffixes, coupon codes. Carousel, LTO, Flow and catalog templates are not supported.
 
-### 3.7 Payments (Cashfree)
+### 3.7 Payments (Dodo Payments)
+
+Dodo Payments is the **merchant of record**: it sells the plan to the customer, takes the payment (UPI and
+cards for India, cards elsewhere), collects tax (GST) and issues the tax invoice. Code: `billing/dodo.ts`,
+`billing/apply.ts`, `routes/billing.ts`.
 
 ```
-Billing → "Buy <plan>" → enter 10-digit mobile
-  POST /api/billing/checkout {plan, phone}
-    → Payment(CREATED, amount, days) ; Cashfree POST /pg/orders
-    → returns payment_session_id
-  Browser loads https://sdk.cashfree.com/js/v3/cashfree.js → checkout(redirect)
-  Customer pays → Cashfree redirects to /billing?order_id=…
-Confirmation (whichever comes first, applied exactly once):
-  a) Webhook POST /webhooks/cashfree (PAYMENT_SUCCESS_WEBHOOK, signature verified)
-  b) Return page polls GET /api/billing/orders/:orderId → Cashfree GET /pg/orders/:id → PAID
-applyPaidOrder():
-  amount must match → Payment PAID → user.plan = plan,
-  currentPeriodEnd = (same active plan ? old end : now) + days, subscriptionStatus "paid"
+Billing → "Buy <plan>" → dialog: billing country (default India)
+  POST /api/billing/checkout {plan, country}            (session user; not while impersonating; 10/min)
+    → Payment(CREATED, provider "dodo", amountInr, days)
+    → Dodo POST /checkouts (checkoutSessions.create):
+        product_cart [{ product_id: plan.dodoProductId, quantity 1, amount: priceInr × 100 }]   (paise)
+        customer {email, name}, billing_address {country}
+        IN → billing_currency INR, allowed_payment_method_types [upi_intent, upi_collect, credit, debit]
+        return_url  ${WEB_ORIGIN}${DODO_PAYMENTS_RETURN_PATH}?order=<orderId>   cancel_url … &cancelled=1
+        metadata {orderId, userId, plan}; no discount codes, no currency switch, redirect immediately
+    → Payment.checkoutSessionId = cks_… ; returns {orderId, checkoutUrl}
+  Browser → window.location = checkoutUrl (Dodo hosted page, single use, expires after 24 h)
+  Customer pays → Dodo redirects to /billing?order=…&payment_id=pay_…&status=…
+
+Confirmation (never from the browser; whichever comes first, applied exactly once):
+  a) POST /webhooks/dodo  (Standard Webhooks signature, webhook-id idempotency in BillingEvent)
+       → billing-event queue → payment.succeeded → confirmPayment(orderId, payment_id)
+  b) Return page polls GET /api/billing/orders/:orderId?payment_id=… every 2 s for 60 s (then 15 s)
+       → confirmPayment(orderId, payment_id)
+confirmPayment():  Dodo GET /payments/{id}
+  metadata.orderId ≠ order          → ignored
+  failed / cancelled                → Payment FAILED / CANCELLED (if still open)
+  processing                        → remember payment id, wait
+  succeeded but userId, currency or pre-tax amount (total_amount − tax) < price → REVIEW (no plan change,
+                                      EventLog error + admin email; Admin → Users → "Mark as reviewed and apply")
+  succeeded and all match           → applyPaidOrder()
+applyPaidOrder()  (billing/apply.ts, provider-agnostic):
+  one guarded UPDATE status → PAID (from CREATED/FAILED/CANCELLED) in the same transaction as the user:
+  user.plan = plan, currentPeriodEnd = (same active plan ? old end : now) + days, subscriptionStatus "paid";
+  EventLog billing.paid + AuditLog billing.paid
+Other webhooks:
+  payment.failed / payment.cancelled → FAILED / CANCELLED with a short reason (if still CREATED)
+  refund.succeeded → REFUNDED + refundedAt, EventLog warning + admin email — no automatic downgrade
+  dispute.opened   → EventLog error + admin email
+  anything else    → 200, ignored
+Minute tick, once a day: Dodo payments still CREATED after 24 h with no payment id → FAILED "Checkout expired"
 ```
 
-One-time payments; nothing renews automatically. Failed/abandoned → Payment FAILED. Env: `BILLING_ENABLED`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` (`sandbox`|`production`), `CASHFREE_API_VERSION`.
-(Legacy Razorpay webhook code is kept but no longer used for checkout.)
+One-time payments; nothing renews automatically. Payment statuses: `CREATED`, `PAID`, `FAILED`, `CANCELLED`,
+`REFUNDED`, `REVIEW`. Rows from the previous payment provider stay in history, read-only (provider name shown).
+
+Env: `BILLING_ENABLED`, `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` (`whsec_…`),
+`DODO_PAYMENTS_ENVIRONMENT` (`test_mode` | `live_mode`), `DODO_PAYMENTS_RETURN_PATH` (default `/billing`).
+Online checkout is on when `BILLING_ENABLED` is true and both Dodo keys are set; each paid plan also needs its
+Dodo product id in Admin → Plans (otherwise "This plan can't be bought online yet").
 
 ### 3.8 Boss Mode
 
@@ -188,7 +220,7 @@ Tenant uses **their own** Google Cloud OAuth client (Integrations → Google): G
 - Web client refreshes once at a time across tabs (Web Locks) and only signs out on a real 401.
 - **Tenant isolation**: request handlers use `req.db` (`db/tenant.ts`), which forces `userId` on every query of tenant models.
 - **Encryption at rest** (AES, `ENCRYPTION_KEY`): AI keys, channel credentials, Google credentials/tokens.
-- **Webhooks** verified: Telegram secret token, Meta HMAC-SHA256 (app secret), Cashfree Base64 HMAC-SHA256 (timestamp + body, client secret).
+- **Webhooks** verified: Telegram secret token, Meta HMAC-SHA256 (app secret), Dodo Payments Standard Webhooks (HMAC-SHA256 of `id.timestamp.body` with the `whsec_` key, 5-minute tolerance, webhook-id idempotency).
 - Rate limits (global 600/min/IP, stricter on auth, webhooks per channel), helmet headers, HSTS (Caddy), admin audit log.
 
 ---
@@ -234,24 +266,24 @@ Conversation 1─* Message           (one conversation per channel + contact)
 
 **User** — account, plan and billing state
 
-| Column                                      | Type        | Notes                                         |
-| ------------------------------------------- | ----------- | --------------------------------------------- |
-| id                                          | text PK     |                                               |
-| email                                       | text unique |                                               |
-| passwordHash                                | text        |                                               |
-| emailVerifiedAt                             | timestamp?  | set at signup                                 |
-| approvedAt                                  | timestamp?  | null = on hold (blocks the app)               |
-| name                                        | text        |                                               |
-| role                                        | Role        | default USER                                  |
-| status                                      | UserStatus  | default ACTIVE                                |
-| plan                                        | Plan        | default TRIAL                                 |
-| trialEndsAt                                 | timestamp?  |                                               |
-| currentPeriodEnd                            | timestamp?  | paid access until                             |
-| subscriptionStatus                          | text?       | "paid" after Cashfree; legacy Razorpay values |
-| pendingPlan                                 | Plan?       | legacy                                        |
-| razorpayCustomerId / razorpaySubscriptionId | text?       | legacy                                        |
-| bossNumbers                                 | text[]      | owner phone numbers                           |
-| lastLoginAt, createdAt, updatedAt           | timestamp   |                                               |
+| Column                                   | Type        | Notes                                 |
+| ---------------------------------------- | ----------- | ------------------------------------- |
+| id                                       | text PK     |                                       |
+| email                                    | text unique |                                       |
+| passwordHash                             | text        |                                       |
+| emailVerifiedAt                          | timestamp?  | set at signup                         |
+| approvedAt                               | timestamp?  | null = on hold (blocks the app)       |
+| name                                     | text        |                                       |
+| role                                     | Role        | default USER                          |
+| status                                   | UserStatus  | default ACTIVE                        |
+| plan                                     | Plan        | default TRIAL                         |
+| trialEndsAt                              | timestamp?  |                                       |
+| currentPeriodEnd                         | timestamp?  | paid access until                     |
+| subscriptionStatus                       | text?       | "paid" after a confirmed payment      |
+| pendingPlan                              | Plan?       | legacy, unused; drop after 2027-03-01 |
+| (two legacy payment-provider id columns) | text?       | legacy, unused; drop after 2027-03-01 |
+| bossNumbers                              | text[]      | owner phone numbers                   |
+| lastLoginAt, createdAt, updatedAt        | timestamp   |                                       |
 
 **RefreshToken** — `id, userId, family, tokenHash (unique), expiresAt, revokedAt?, impersonatorId?, userAgent?, ip?, createdAt`. Index userId, family.
 
@@ -301,18 +333,24 @@ Conversation 1─* Message           (one conversation per channel + contact)
 
 **Schedule** — `userId, channelId, name, recipient, message, frequency, nextRunAt, lastRunAt?, lastError?, enabled, createdAt`. Index (enabled, nextRunAt).
 
-**Payment** — one Cashfree order
+**Payment** — one order = one paid plan period
 
-| Column            | Type        | Notes                                 |
-| ----------------- | ----------- | ------------------------------------- |
-| orderId           | text unique | `cw_<time>_<random>` sent to Cashfree |
-| plan              | Plan        |                                       |
-| amountInr         | int         | price at purchase time                |
-| durationDays      | int         | days granted                          |
-| status            | text        | CREATED, PAID, FAILED                 |
-| cfPaymentId       | text?       | Cashfree payment id                   |
-| error             | text?       |                                       |
-| paidAt, createdAt | timestamp   |                                       |
+| Column                        | Type        | Notes                                                   |
+| ----------------------------- | ----------- | ------------------------------------------------------- |
+| orderId                       | text unique | `cw_<time>_<random>`, sent to Dodo in metadata          |
+| plan                          | Plan        |                                                         |
+| amountInr                     | int         | expected price before tax, at purchase time             |
+| durationDays                  | int         | days granted                                            |
+| status                        | text        | CREATED, PAID, FAILED, CANCELLED, REFUNDED, REVIEW      |
+| provider                      | text        | `dodo`; older rows keep the previous provider (default) |
+| providerPaymentId             | text?       | Dodo `payment_id` (indexed)                             |
+| checkoutSessionId             | text?       | Dodo `session_id`                                       |
+| currency                      | text        | expected currency, `INR`                                |
+| amountPaidMinor               | int?        | what Dodo charged, paise, tax included                  |
+| taxMinor                      | int?        | tax part of it                                          |
+| cfPaymentId                   | text?       | legacy, unused; drop after 2027-03-01                   |
+| error                         | text?       | reason for FAILED / CANCELLED / REVIEW                  |
+| paidAt, refundedAt, createdAt | timestamp   |                                                         |
 
 **PlanSetting** — admin overrides: `plan (PK: TRIAL|STARTER|GROWTH), data JSON (PlanJSON), updatedAt`.
 
@@ -322,7 +360,7 @@ Conversation 1─* Message           (one conversation per channel + contact)
 
 **AuditLog** — admin actions: `actorId?, action, targetType?, targetId?, meta JSON?, ip?, createdAt`.
 
-**BillingEvent** — legacy Razorpay webhook idempotency: `eventId unique, userId?, type, payload JSON`.
+**BillingEvent** — payment webhook idempotency: `eventId unique` (Dodo `webhook-id`), `userId?, type, payload JSON` (ids, type, status and amounts only — never customer or card details).
 
 **ContactMessage** — landing page contact form. **IntegrationRequest** — "request a tool" form (`toolName, useCase, status`).
 
@@ -352,9 +390,9 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 
 **Public** `/api/public`: `GET plans`, `POST contact`.
 
-**Admin** `/api/admin` (ADMIN only): `GET overview`, `GET users`, `GET/PATCH/DELETE users/:id` (plan, status, role, extend trial, approve, impersonate), `GET/POST/PUT/DELETE skills`, `GET plans`, `PUT plans/:id`, `DELETE plans/:id` (reset), `GET/PUT/DELETE flags/:key`, `GET audit`, `GET/PATCH integration-requests`, `GET contact-messages`.
+**Admin** `/api/admin` (ADMIN only): `GET overview`, `GET users`, `GET/PATCH/DELETE users/:id` (plan, status, role, extend trial, approve, impersonate), `GET/POST/PUT/DELETE skills`, `GET plans`, `PUT plans/:id` (incl. `dodoProductId`), `DELETE plans/:id` (reset), `POST payments/:orderId/apply-review`, `GET/PUT/DELETE flags/:key`, `GET audit`, `GET/PATCH integration-requests`, `GET contact-messages`.
 
-**Webhooks** `/webhooks`: `POST telegram/:channelId`, `GET|POST whatsapp/:channelId`, `POST cashfree`, `POST razorpay` (legacy).
+**Webhooks** `/webhooks`: `POST telegram/:channelId`, `GET|POST whatsapp/:channelId`, `POST dodo`.
 
 **Health**: `GET /health`, `GET /health/ready` (DB check), `GET /web-health` (via Caddy).
 
@@ -389,17 +427,17 @@ Feature flags for v2 features: `flows`, `knowledge_docs`, `product_sheets` — c
 
 ## 8. Configuration (environment)
 
-| Variable                                                                                            | Purpose                                                            |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `APP_URL`                                                                                           | Public URL (→ `WEB_ORIGIN`, `PUBLIC_API_URL`); must be `https://…` |
-| `POSTGRES_PASSWORD` (+ `POSTGRES_USER`, `POSTGRES_DB`)                                              | Database                                                           |
-| `JWT_SECRET` (≥32 chars), `ENCRYPTION_KEY` (64 hex)                                                 | Sessions, encryption at rest                                       |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                                                     | Seed admin; admin notifications                                    |
-| `SMTP_HOST/PORT/SECURE/USER/PASS` (`SMTP_PASSWORD` alias), `MAIL_FROM` (`SMTP_FROM` alias)          | Email                                                              |
-| `BILLING_ENABLED`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`, `CASHFREE_API_VERSION` | Payments                                                           |
-| `BAILEYS_ENABLED`, `WA_SESSIONS_DIR`, `WA_GRAPH_VERSION`                                            | WhatsApp                                                           |
-| `TRUST_PROXY` (default 2), `COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MIN`, `LOG_LEVEL`                  | Server                                                             |
-| `API_MAX_MEMORY_MB`, `WEB_MAX_MEMORY_MB`                                                            | Memory caps for a 1 vCPU / 2 GB VPS                                |
+| Variable                                                                                                                          | Purpose                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `APP_URL`                                                                                                                         | Public URL (→ `WEB_ORIGIN`, `PUBLIC_API_URL`); must be `https://…` |
+| `POSTGRES_PASSWORD` (+ `POSTGRES_USER`, `POSTGRES_DB`)                                                                            | Database                                                           |
+| `JWT_SECRET` (≥32 chars), `ENCRYPTION_KEY` (64 hex)                                                                               | Sessions, encryption at rest                                       |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                                                                                   | Seed admin; admin notifications                                    |
+| `SMTP_HOST/PORT/SECURE/USER/PASS` (`SMTP_PASSWORD` alias), `MAIL_FROM` (`SMTP_FROM` alias)                                        | Email                                                              |
+| `BILLING_ENABLED`, `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PAYMENTS_ENVIRONMENT`, `DODO_PAYMENTS_RETURN_PATH` | Payments (Dodo Payments)                                           |
+| `BAILEYS_ENABLED`, `WA_SESSIONS_DIR`, `WA_GRAPH_VERSION`                                                                          | WhatsApp                                                           |
+| `TRUST_PROXY` (default 2), `COOKIE_SECURE`, `AUTH_RATE_LIMIT_PER_MIN`, `LOG_LEVEL`                                                | Server                                                             |
+| `API_MAX_MEMORY_MB`, `WEB_MAX_MEMORY_MB`                                                                                          | Memory caps for a 1 vCPU / 2 GB VPS                                |
 
 ---
 
@@ -415,4 +453,4 @@ docker compose up -d --build     # full production image locally on http://local
 
 Deploy: push to `main` → GitHub Actions **CI** (lint, typecheck, tests) and **Docker image** (build → `ghcr.io/aiwithsalman33/cowork-ai:latest`) → Dokploy **Deploy** (`docker-compose.prod.yml`: db, app, caddy). Dokploy domain → service `caddy`, port 8080, HTTPS (Let's Encrypt). Migrations run automatically on start. After a deploy allow 2–3 minutes for the app health check.
 
-External setup checklist: Telegram bot token; Meta app (webhook callback + verify token, subscribe `messages`, permanent token, payment method); Cashfree (API keys, webhook `…/webhooks/cashfree`, domain whitelisting, KYC for live); Google Cloud OAuth client (redirect `…/api/integrations/google/callback`).
+External setup checklist: Telegram bot token; Meta app (webhook callback + verify token, subscribe `messages`, permanent token, payment method); Dodo Payments (KYC, one "Pay what you want" one-time product per paid plan → Admin → Plans, API key, webhook `…/webhooks/dodo` + signing secret; see DEPLOY.md); Google Cloud OAuth client (redirect `…/api/integrations/google/callback`).

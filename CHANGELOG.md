@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Payments: Dodo Payments replaces Cashfree
+
+- Plan purchases go through **Dodo Payments** (merchant of record: UPI and cards, GST and tax invoices by Dodo). Billing → Buy → choose the billing country → Dodo's hosted checkout → back to Billing, which confirms the payment with the server. No phone number and no third-party script any more.
+- The price is still set in Admin → Plans: each paid plan needs a Dodo "Pay what you want" product id (`pdt_…`), and checkout charges the Admin price. Plans without one can't be bought online (warning badge in Admin).
+- The plan is applied only after the server confirms the payment with Dodo's API (verified webhook or return page), exactly once. Payments where the amount, currency or user don't match wait in **Review**; admins apply them from Admin → Users → Payments. Refunds and disputes are logged and emailed to the admin; refunds never downgrade automatically.
+- New payment statuses: Cancelled, Refunded, Under review. Billing history shows the provider, tax and payment id.
+- Unfinished checkouts are closed after 24 hours.
+- **Removed:** Cashfree checkout, webhook (`/webhooks/cashfree` → 404), settings (`CASHFREE_*`), CSP entries and the remaining Razorpay code. Old Cashfree payments stay in history, read-only. Database changes are additive; legacy columns are dropped after 2027-03-01 (RUNBOOK).
+- New settings: `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PAYMENTS_ENVIRONMENT`, `DODO_PAYMENTS_RETURN_PATH`.
+
 ## v3
 
 ### Part 1 — Features on, Schedules removed

@@ -9,6 +9,7 @@ export const QUEUES = {
   tick: 'minute-tick',
   knowledge: 'knowledge-ingest',
   products: 'product-sync',
+  billing: 'billing-event',
 } as const;
 
 type Handlers = {
@@ -17,6 +18,7 @@ type Handlers = {
   tick: () => Promise<void>;
   knowledge: (documentId: string, tempPath: string, kind: string) => Promise<void>;
   products: (sourceId: string) => Promise<void>;
+  billing: (eventId: string) => Promise<unknown>;
 };
 
 let boss: PgBoss | null = null;
@@ -56,6 +58,14 @@ export async function startQueue(withWorkers: boolean) {
   await boss.createQueue(QUEUES.tick, { retryLimit: 0, expireInSeconds: 120 });
   await boss.createQueue(QUEUES.products, { retryLimit: 1, retryDelay: 60, expireInSeconds: 120 });
   await boss.createQueue(QUEUES.knowledge, { retryLimit: 2, retryDelay: 10, expireInSeconds: 120 });
+  // payment webhooks: retried with backoff if Dodo's API is briefly unreachable (processing is idempotent)
+  await boss.createQueue(QUEUES.billing, {
+    retryLimit: 6,
+    retryDelay: 15,
+    retryBackoff: true,
+    retryDelayMax: 1800,
+    expireInSeconds: 120,
+  });
 
   if (withWorkers && handlers) {
     const h = handlers;
@@ -69,6 +79,9 @@ export async function startQueue(withWorkers: boolean) {
       await h.tick();
     });
     await boss.schedule(QUEUES.tick, '* * * * *');
+    await boss.work<{ eventId: string }>(QUEUES.billing, { localConcurrency: 2 }, async (jobs) => {
+      for (const job of jobs) await h.billing(job.data.eventId);
+    });
     await boss.work<{ sourceId: string }>(QUEUES.products, { localConcurrency: 1 }, async (jobs) => {
       for (const job of jobs) await h.products(job.data.sourceId);
     });
@@ -135,4 +148,16 @@ export async function enqueueProductSync(sourceId: string) {
     return;
   }
   if (handlers) await handlers.products(sourceId);
+}
+
+/**
+ * Queue a recorded payment webhook event (one job per webhook-id). Without a queue (tests /
+ * QUEUE_ENABLED=false) it runs inline and errors reach the caller, so the webhook can ask for a retry.
+ */
+export async function enqueueBilling(eventId: string) {
+  if (boss) {
+    await boss.send(QUEUES.billing, { eventId }, { singletonKey: eventId });
+    return;
+  }
+  if (handlers) await handlers.billing(eventId);
 }

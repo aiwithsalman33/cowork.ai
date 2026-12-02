@@ -28,8 +28,11 @@ export default defineConfig({
       WEB_ORIGIN: 'http://localhost:3000',
       PUBLIC_API_URL: 'http://localhost:4000',
       BILLING_ENABLED: 'true',
-      CASHFREE_APP_ID: 'cf-app-test',
-      CASHFREE_SECRET_KEY: 'cf-secret-test',
+      DODO_PAYMENTS_API_KEY: 'dodo-test-api-key',
+      // test-only Standard Webhooks key: whsec_ + base64('cowork-test-webhook-secret-32byte')
+      DODO_PAYMENTS_WEBHOOK_KEY:
+        'whsec_' + Buffer.from('cowork-test-webhook-secret-32byte').toString('base64'),
+      DODO_PAYMENTS_ENVIRONMENT: 'test_mode',
       QUEUE_ENABLED: 'false',
       WORKERS_ENABLED: 'false',
       BAILEYS_ENABLED: 'false',

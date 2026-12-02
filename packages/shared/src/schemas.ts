@@ -208,12 +208,15 @@ export type ContactInput = z.infer<typeof contactSchema>;
 // ---------- Billing ----------
 export const checkoutSchema = z.object({
   plan: z.enum(['STARTER', 'GROWTH']),
-  /** 10-digit Indian mobile number; Cashfree requires a customer phone */
-  phone: z
+  /** billing country (ISO 3166-1 alpha-2); India gets INR and UPI */
+  country: z
     .string()
     .trim()
-    .transform((v) => v.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, ''))
-    .pipe(z.string().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number')),
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, 'Choose a country')
+    .default('IN'),
+  /** optional and unused: Dodo Payments collects the phone number itself when it needs one */
+  phone: z.string().trim().max(20).optional(),
 });
 
 // ---------- Admin ----------
@@ -265,6 +268,19 @@ export const planUpdateSchema = z.object({
   durationDays: z.number().int().min(1).max(366),
   popular: z.boolean().default(false),
   features: z.array(z.string().trim().min(1).max(120)).max(15).default([]),
+  /** Dodo Payments product id (pdt_…); empty = not on sale online */
+  dodoProductId: z
+    .string()
+    .trim()
+    .transform((v) => v || null)
+    .pipe(
+      z
+        .string()
+        .regex(/^pdt_[A-Za-z0-9_-]{4,64}$/, 'Paste the product ID from Dodo Payments (pdt_…)')
+        .nullable(),
+    )
+    .nullable()
+    .default(null),
   limits: z.object({
     channels: limitNum,
     whatsappSessions: z.number().int().min(0).max(50),

@@ -25,6 +25,30 @@ export interface MeDTO {
   features: { flows: boolean; knowledge_docs: boolean; product_sheets: boolean };
 }
 
+export type PaymentStatus = 'CREATED' | 'PAID' | 'FAILED' | 'CANCELLED' | 'REFUNDED' | 'REVIEW';
+
+/** One plan purchase (billing history, admin user detail, return-page polling). */
+export interface PaymentDTO {
+  orderId: string;
+  plan: PlanId;
+  /** expected price in rupees, before tax */
+  amountInr: number;
+  durationDays: number;
+  status: PaymentStatus;
+  /** "dodo"; older rows keep the previous provider's name (read-only history) */
+  provider: string;
+  /** Dodo payment id (pay_…) */
+  providerPaymentId: string | null;
+  currency: string;
+  /** charged by the provider, smallest unit, tax included */
+  amountPaidMinor: number | null;
+  taxMinor: number | null;
+  error: string | null;
+  paidAt: string | null;
+  refundedAt: string | null;
+  createdAt: string;
+}
+
 export interface ChannelDTO {
   id: string;
   type: ChannelType;

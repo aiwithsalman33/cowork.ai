@@ -9,6 +9,8 @@ import {
   Crown,
   IndianRupee,
   MessageCircle,
+  ReceiptText,
+  Undo2,
   UserPlus,
   Users,
   type LucideIcon,
@@ -32,6 +34,8 @@ type Overview = {
     errorRate: number;
     failedReplies15m: number;
     tokens30d: number;
+    paymentsReview30d: number;
+    paymentsRefunded30d: number;
   };
   plans: { plan: string; count: number }[];
   series: { day: string; inbound: number; outbound: number; tokens: number; signups: number }[];
@@ -110,6 +114,16 @@ export default function AdminOverview() {
           <span className="font-medium text-primary">Review →</span>
         </Link>
       )}
+      {k.paymentsReview30d > 0 && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-soft px-4 py-3 text-sm">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            <b>{k.paymentsReview30d}</b> {k.paymentsReview30d === 1 ? 'payment needs' : 'payments need'}{' '}
+            review (amount, currency or user did not match). The admin email has the details; apply them in
+            Admin → Users → user → Payments.
+          </span>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Users" value={formatNumber(k.users)} icon={Users} hint={`+${k.newThisWeek} this week`} />
         <Kpi label="MRR" value={formatInr(k.mrr)} icon={IndianRupee} hint="active paid plans" />
@@ -134,6 +148,18 @@ export default function AdminOverview() {
         />
         <Kpi label="Tokens (30d)" value={formatNumber(k.tokens30d)} icon={Coins} />
         <Kpi label="New signups (7d)" value={formatNumber(k.newThisWeek)} icon={UserPlus} />
+        <Kpi
+          label="Payments to review (30d)"
+          value={formatNumber(k.paymentsReview30d)}
+          icon={ReceiptText}
+          hint="confirmed but did not match"
+        />
+        <Kpi
+          label="Refunds (30d)"
+          value={formatNumber(k.paymentsRefunded30d)}
+          icon={Undo2}
+          hint="issued in Dodo"
+        />
         <Kpi
           label="Email delivery"
           value={data.mailConfigured ? 'On' : 'Off'}

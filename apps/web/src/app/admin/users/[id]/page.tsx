@@ -3,14 +3,16 @@ import { use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, AlertTriangle, ArrowLeft, Info } from 'lucide-react';
-import type { ChannelStatus, ChannelType } from '@cowork/shared';
+import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Info } from 'lucide-react';
+import type { ChannelStatus, ChannelType, PaymentDTO } from '@cowork/shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PageHeader, Skeleton } from '@/components/ui/misc';
 import { ChannelIcon, ChannelStatusBadge, CHANNEL_LABEL } from '@/components/channel-badge';
-import { get } from '@/lib/api';
+import { get, post } from '@/lib/api';
+import { useAction } from '@/lib/hooks';
+import { PaymentStatusPill, paymentAmount, providerLabel } from '@/components/payments';
 import { cn, formatDateTime, formatNumber } from '@/lib/utils';
 import { UserActionsMenu } from '@/components/admin/user-actions';
 
@@ -26,7 +28,6 @@ type Detail = {
     planActive: boolean;
     trialEndsAt: string | null;
     subscriptionStatus: string | null;
-    razorpaySubscriptionId: string | null;
     currentPeriodEnd: string | null;
     createdAt: string;
     lastLoginAt: string | null;
@@ -51,11 +52,66 @@ type Detail = {
   google: { email: string | null; status: string; services: string[] } | null;
   sheets: { name: string; purpose: string }[];
   usage: { monthMessages: number; totalMessages: number; contacts: number; skills: number; tokens: number };
+  payments: PaymentDTO[];
   errors: Log[];
   logs: Log[];
 };
 
 const ICON = { INFO: Info, WARN: AlertTriangle, ERROR: AlertCircle };
+
+function PaymentsCard({ userId, payments }: { userId: string; payments: PaymentDTO[] }) {
+  const apply = useAction(
+    (orderId: string) => post(`/admin/payments/${encodeURIComponent(orderId)}/apply-review`),
+    {
+      success: 'Payment applied — plan updated',
+      invalidate: [['admin-user', userId]],
+    },
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Payments</CardTitle>
+      </CardHeader>
+      <CardContent className="divide-y text-sm">
+        {!payments.length && <p className="text-muted-foreground">No payments.</p>}
+        {payments.map((p) => (
+          <div key={p.orderId} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+            <div className="min-w-0">
+              <div className="font-medium">
+                {p.plan} · {paymentAmount(p)} · {p.durationDays} days
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {providerLabel(p.provider)} · order {p.orderId}
+                {p.providerPaymentId ? ` · ${p.providerPaymentId}` : ''} · {formatDateTime(p.createdAt)}
+              </div>
+              {p.error && <div className="text-xs text-destructive">{p.error}</div>}
+            </div>
+            <div className="flex items-center gap-2">
+              <PaymentStatusPill status={p.status} />
+              {p.status === 'REVIEW' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={apply.isPending && apply.variables === p.orderId}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        'Checked this payment in the Dodo Payments dashboard? Applying gives the user the plan now.',
+                      )
+                    )
+                      apply.mutate(p.orderId);
+                  }}
+                >
+                  <CheckCircle2 /> Mark as reviewed and apply
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function TenantDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -153,6 +209,8 @@ export default function TenantDetail({ params }: { params: Promise<{ id: string 
           </CardContent>
         </Card>
       </div>
+
+      <PaymentsCard userId={u.id} payments={data.payments} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {[

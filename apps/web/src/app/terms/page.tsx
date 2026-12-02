@@ -18,7 +18,7 @@ export default function Page() {
       </header>
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-10 leading-relaxed">
         <h1 className="font-display text-3xl font-semibold">Terms of Service</h1>
-        <p className="text-sm text-muted-foreground">Last updated: 26 November 2026</p>
+        <p className="text-sm text-muted-foreground">Last updated: 2 December 2026</p>
         <section>
           <h2 className="text-lg font-semibold">Who we are</h2>
           <p className="mt-2 text-muted-foreground">
@@ -34,7 +34,7 @@ export default function Page() {
         <section>
           <h2 className="text-lg font-semibold">Plans and payment</h2>
           <p className="mt-2 text-muted-foreground">
-            {`The free trial lasts for the period shown on the pricing page. Paid plans are one-time payments in Indian Rupees for the number of days shown at checkout, processed by Cashfree. Plans do not renew automatically.`}
+            {`The free trial lasts for the period shown on the pricing page. Paid plans are one-time payments for the number of days shown at checkout. Prices are shown in Indian Rupees; any applicable taxes (such as GST) are added and shown at checkout. Purchases are processed by Dodo Payments, which acts as the merchant of record and reseller for your purchase: it sells the plan to you, processes your payment, collects applicable taxes and issues your tax invoice. Plans do not renew automatically.`}
           </p>
         </section>
         <section>

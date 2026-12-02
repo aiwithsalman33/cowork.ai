@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Crown, Plus, RotateCcw, Save, Sparkles, Users, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Crown, Plus, RotateCcw, Save, Sparkles, Users, X } from 'lucide-react';
 import type { PlanJSON } from '@cowork/shared';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,9 @@ import { cn, formatDateTime } from '@/lib/utils';
 
 type AdminPlan = PlanJSON & { users: number; customizedAt: string | null };
 type ChannelType = PlanJSON['limits']['channelTypes'][number];
+
+/** Same rule as the API (planUpdateSchema): Dodo product ids look like pdt_… */
+const DODO_PRODUCT_RE = /^pdt_[A-Za-z0-9_-]{4,64}$/;
 
 const CHANNELS: { id: ChannelType; label: string }[] = [
   { id: 'TELEGRAM', label: 'Telegram' },
@@ -59,6 +62,8 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
     setForm((f) => ({ ...f, limits: { ...f.limits, [k]: v } }));
   const dirty = JSON.stringify(form) !== JSON.stringify(plan);
   const free = plan.id === 'TRIAL';
+  const productId = (form.dodoProductId ?? '').trim();
+  const productValid = !productId || DODO_PRODUCT_RE.test(productId);
 
   const save = useAction(
     () =>
@@ -70,6 +75,7 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
         popular: form.popular,
         features: form.features,
         limits: form.limits,
+        dodoProductId: free ? null : productId || null,
       }),
     {
       success: `${form.name} saved — live for everyone now`,
@@ -98,6 +104,16 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
             <h2 className="text-lg font-semibold">{form.name || plan.id}</h2>
             <Badge variant="outline">{plan.id}</Badge>
             {form.popular && <Badge>Most popular</Badge>}
+            {!free &&
+              (plan.dodoProductId ? (
+                <Badge variant="success">
+                  <CheckCircle2 /> On sale online
+                </Badge>
+              ) : (
+                <Badge variant="warning">
+                  <AlertTriangle /> No Dodo product — can’t be bought online
+                </Badge>
+              ))}
             {plan.customizedAt ? (
               <span className="text-xs text-muted-foreground">
                 Edited {formatDateTime(plan.customizedAt)}
@@ -153,6 +169,23 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
               />
             </Field>
           </div>
+          {!free && (
+            <Field
+              label="Dodo Payments product ID"
+              htmlFor={p('dodo')}
+              hint="Create a one-time product in Dodo Payments with “Pay what you want” enabled and paste its product ID (pdt_…). The price above is what customers are charged."
+              error={productValid ? undefined : 'Product IDs start with pdt_'}
+            >
+              <Input
+                id={p('dodo')}
+                placeholder="pdt_…"
+                autoComplete="off"
+                spellCheck={false}
+                value={form.dodoProductId ?? ''}
+                onChange={(e) => set('dodoProductId', e.target.value)}
+              />
+            </Field>
+          )}
           {!free && (
             <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
               <span>
@@ -363,7 +396,11 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
           onClick={() => save.mutate(undefined)}
           loading={save.isPending}
           disabled={
-            !dirty || !form.name.trim() || !form.limits.channelTypes.length || (!free && form.priceInr < 1)
+            !dirty ||
+            !form.name.trim() ||
+            !form.limits.channelTypes.length ||
+            (!free && form.priceInr < 1) ||
+            !productValid
           }
         >
           <Save /> Save plan

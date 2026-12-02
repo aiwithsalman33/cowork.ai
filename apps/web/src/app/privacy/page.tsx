@@ -18,11 +18,11 @@ export default function Page() {
       </header>
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-10 leading-relaxed">
         <h1 className="font-display text-3xl font-semibold">Privacy Policy</h1>
-        <p className="text-sm text-muted-foreground">Last updated: 26 November 2026</p>
+        <p className="text-sm text-muted-foreground">Last updated: 2 December 2026</p>
         <section>
           <h2 className="text-lg font-semibold">What we collect</h2>
           <p className="mt-2 text-muted-foreground">
-            {`Your name, email, password (stored only as a secure hash), mobile number for payments, and the messages your connected channels receive and send.`}
+            {`Your name, email, password (stored only as a secure hash), the billing country you choose at checkout, and the messages your connected channels receive and send.`}
           </p>
         </section>
         <section>
@@ -34,7 +34,7 @@ export default function Page() {
         <section>
           <h2 className="text-lg font-semibold">Who we share it with</h2>
           <p className="mt-2 text-muted-foreground">
-            {`Only the services needed to run the product: the AI provider whose key you add, Meta (WhatsApp), Telegram, Google if you connect it, and Cashfree for payments.`}
+            {`Only the services needed to run the product: the AI provider whose key you add, Meta (WhatsApp), Telegram, Google if you connect it, and Dodo Payments. Dodo Payments is the merchant of record for purchases: it processes your payment details (card or UPI) and billing information to take the payment, calculate tax and issue tax invoices. We receive only the payment status, amount and a payment reference, never your full card number or UPI PIN.`}
           </p>
         </section>
         <section>

@@ -18,7 +18,7 @@ export default function Page() {
       </header>
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-10 leading-relaxed">
         <h1 className="font-display text-3xl font-semibold">Refund & Cancellation Policy</h1>
-        <p className="text-sm text-muted-foreground">Last updated: 26 November 2026</p>
+        <p className="text-sm text-muted-foreground">Last updated: 2 December 2026</p>
         <section>
           <h2 className="text-lg font-semibold">Free trial</h2>
           <p className="mt-2 text-muted-foreground">
@@ -46,7 +46,7 @@ export default function Page() {
         <section>
           <h2 className="text-lg font-semibold">How refunds are paid</h2>
           <p className="mt-2 text-muted-foreground">
-            {`Approved refunds go back to the original payment method through Cashfree within 5–7 working days.`}
+            {`Approved refunds are issued through Dodo Payments, the merchant of record for your purchase, back to the original payment method. They usually arrive within 5–7 working days, depending on your bank.`}
           </p>
         </section>
         <section>

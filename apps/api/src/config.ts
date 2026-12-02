@@ -46,12 +46,19 @@ const envSchema = z.object({
   /** without SMTP, print emails to the log instead of failing (local docker only) */
   MAIL_LOG_FALLBACK: bool.default(false),
 
-  // Online payments (Cashfree). Off until the keys are added and BILLING_ENABLED=true.
+  // Online payments (Dodo Payments). Off until the keys are added and BILLING_ENABLED=true.
   BILLING_ENABLED: bool.default(false),
-  CASHFREE_APP_ID: z.string().optional(),
-  CASHFREE_SECRET_KEY: z.string().optional(),
-  CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
-  CASHFREE_API_VERSION: z.string().default('2025-01-01'),
+  /** Dodo Payments → Developer → API Keys */
+  DODO_PAYMENTS_API_KEY: z.string().optional(),
+  /** Dodo Payments → Developer → Webhooks → signing secret (whsec_…) */
+  DODO_PAYMENTS_WEBHOOK_KEY: z
+    .string()
+    .regex(/^whsec_/, 'DODO_PAYMENTS_WEBHOOK_KEY must start with whsec_')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  DODO_PAYMENTS_ENVIRONMENT: z.enum(['test_mode', 'live_mode']).default('test_mode'),
+  /** where Dodo sends the customer back to (on WEB_ORIGIN) */
+  DODO_PAYMENTS_RETURN_PATH: z.string().startsWith('/').default('/billing'),
 
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),

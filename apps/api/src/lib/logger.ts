@@ -8,7 +8,7 @@ export const REDACT_PATHS = [
   'req.headers["x-csrf-token"]',
   'req.headers["x-telegram-bot-api-secret-token"]',
   'req.headers["x-hub-signature-256"]',
-  'req.headers["x-razorpay-signature"]',
+  'req.headers["webhook-signature"]',
   'res.headers["set-cookie"]',
   '*.password',
   '*.passwordHash',
@@ -47,5 +47,6 @@ export function scrubSecrets(text: string): string {
     .replace(/(gsk_[A-Za-z0-9]{4})[A-Za-z0-9]+/g, '$1…')
     .replace(/(AIza[0-9A-Za-z_-]{4})[0-9A-Za-z_-]+/g, '$1…')
     .replace(/\b(\d{6,}:)[A-Za-z0-9_-]{30,}\b/g, '$1…')
+    .replace(/(whsec_)[A-Za-z0-9+/=]+/g, '$1…')
     .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1…');
 }

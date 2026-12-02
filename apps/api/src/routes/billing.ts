@@ -1,21 +1,28 @@
 import type { FastifyInstance } from 'fastify';
+import { Prisma, type Payment } from '@prisma/client';
 import { checkoutSchema } from '@cowork/shared';
+import { z } from 'zod';
 import { allPlansJSON } from '../services/plans.js';
 import { authenticate, user } from '../plugins/auth.js';
 import { parse } from '../lib/validate.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
-import type { Payment } from '@prisma/client';
-import { z } from 'zod';
+import { prisma } from '../db/client.js';
 import {
-  cashfreeConfigured,
-  createOrder,
-  handleWebhook as handleCashfree,
-  syncOrder,
-  verifyWebhook as verifyCashfree,
-} from '../billing/cashfree.js';
+  confirmPayment,
+  createCheckout,
+  dodoConfigured,
+  HANDLED_EVENTS,
+  PlanNotForSaleError,
+  summarizeEvent,
+  verifyWebhook,
+} from '../billing/dodo.js';
+import { CLAIMABLE } from '../billing/apply.js';
+import { enqueueBilling } from '../queue/index.js';
 import { isPlanActive, limitsFor, messagesThisMonth } from '../services/plan.js';
 import { audit } from '../services/audit.js';
 import { env } from '../config.js';
+
+export const billingEnabled = () => env.BILLING_ENABLED && dodoConfigured();
 
 export async function billingRoutes(app: FastifyInstance) {
   app.get('/billing', { preHandler: authenticate }, async (req) => {
@@ -46,7 +53,6 @@ export async function billingRoutes(app: FastifyInstance) {
       trialEndsAt: u.trialEndsAt,
       subscriptionStatus: u.subscriptionStatus,
       currentPeriodEnd: u.currentPeriodEnd,
-      pendingPlan: u.pendingPlan,
       usage: {
         messages: {
           used: messages,
@@ -59,7 +65,7 @@ export async function billingRoutes(app: FastifyInstance) {
         productRows: { used: rows, limit: lim(limits.productRows) },
       },
       plans: allPlansJSON(),
-      billingEnabled: env.BILLING_ENABLED && cashfreeConfigured(),
+      billingEnabled: billingEnabled(),
       history: events,
       payments: payments.map(paymentDTO),
     };
@@ -69,69 +75,144 @@ export async function billingRoutes(app: FastifyInstance) {
     '/billing/checkout',
     { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req) => {
-      const { plan, phone } = parse(checkoutSchema, req.body);
+      const { plan, country } = parse(checkoutSchema, req.body);
       const u = user(req);
       if (req.auth?.impersonatorId) throw badRequest('Admins cannot pay while viewing as a user');
-      if (!env.BILLING_ENABLED || !cashfreeConfigured()) {
+      if (!billingEnabled()) {
         throw badRequest('Online payments are not switched on yet. Please contact us to upgrade.');
       }
       try {
-        const order = await createOrder({ userId: u.id, name: u.name, email: u.email, phone, plan });
-        await audit(u.id, 'billing.checkout_started', { type: 'plan', id: plan }, { orderId: order.orderId });
-        return { ...order, mode: env.CASHFREE_ENV };
+        const order = await createCheckout({ user: u, plan, country });
+        await audit(
+          u.id,
+          'billing.checkout_started',
+          { type: 'plan', id: plan },
+          { orderId: order.orderId, provider: 'dodo', country },
+        );
+        return order;
       } catch (err) {
-        req.log.error({ err: (err as Error).message }, 'cashfree order failed');
+        if (err instanceof PlanNotForSaleError) throw badRequest("This plan can't be bought online yet");
         throw new HttpError(502, 'Could not start the payment. Please try again.', 'PAYMENT_PROVIDER');
       }
     },
   );
 
-  /** Called when the customer returns from Cashfree; also safe to poll. */
+  /**
+   * The return page polls this. If the order is still open and we know a Dodo payment id (stored, or
+   * `payment_id` from the redirect), we ask Dodo; the browser's word alone never changes anything.
+   * Safe to repeat: applying is exactly-once.
+   */
   app.get('/billing/orders/:orderId', { preHandler: authenticate }, async (req) => {
     const { orderId } = parse(z.object({ orderId: z.string().min(3).max(45) }), req.params);
+    const { payment_id } = parse(
+      z.object({
+        payment_id: z
+          .string()
+          .regex(/^pay_[A-Za-z0-9]{4,64}$/)
+          .optional()
+          .catch(undefined),
+      }),
+      req.query ?? {},
+    );
+    // tenant-scoped: another user's order is simply not found
     const own = await req.db.payment.findFirst({ where: { orderId } });
     if (!own) throw notFound('Payment not found');
-    let payment = own;
-    try {
-      payment = (await syncOrder(orderId)) ?? own;
-    } catch (err) {
-      req.log.warn({ err: (err as Error).message }, 'cashfree order check failed');
+    const candidate = payment_id ?? own.providerPaymentId;
+    if (own.provider === 'dodo' && CLAIMABLE.includes(own.status) && candidate && billingEnabled()) {
+      try {
+        await confirmPayment(orderId, candidate);
+      } catch (err) {
+        const e = err as { status?: number; message?: string };
+        req.log.warn(
+          { orderId, status: e.status, err: e.message?.slice(0, 200) },
+          'dodo payment check failed',
+        );
+      }
     }
+    const payment = (await req.db.payment.findFirst({ where: { orderId } })) ?? own;
     return { payment: paymentDTO(payment) };
   });
 }
 
-function paymentDTO(p: Payment) {
+export function paymentDTO(p: Payment) {
   return {
     orderId: p.orderId,
     plan: p.plan,
     amountInr: p.amountInr,
     durationDays: p.durationDays,
     status: p.status,
+    provider: p.provider,
+    providerPaymentId: p.providerPaymentId,
+    currency: p.currency,
+    amountPaidMinor: p.amountPaidMinor,
+    taxMinor: p.taxMinor,
     error: p.error,
     paidAt: p.paidAt,
+    refundedAt: p.refundedAt,
     createdAt: p.createdAt,
   };
 }
 
-/** Cashfree payment notifications — not authenticated, verified by signature. */
-export async function cashfreeWebhookRoutes(app: FastifyInstance) {
-  app.post(
-    '/cashfree',
-    { config: { rateLimit: { max: 300, timeWindow: '1 minute' } } },
-    async (req, reply) => {
-      const sig = req.headers['x-webhook-signature'];
-      const ts = req.headers['x-webhook-timestamp'];
-      if (
-        !verifyCashfree(
-          req.rawBody,
-          typeof sig === 'string' ? sig : undefined,
-          typeof ts === 'string' ? ts : undefined,
-        )
-      )
-        return reply.code(400).send({ error: 'invalid signature' });
-      const result = await handleCashfree(req.body as Parameters<typeof handleCashfree>[0]);
-      return { ok: true, result };
-    },
-  );
+const WEBHOOK_HEADERS = ['webhook-id', 'webhook-timestamp', 'webhook-signature'] as const;
+
+/**
+ * Dodo Payments webhooks: not authenticated, verified by Standard Webhooks signature.
+ * Records the event (webhook-id is the idempotency key, unique in BillingEvent), hands it to the
+ * billing queue and answers 200 at once. Dodo retries anything that isn't 2xx.
+ */
+export async function dodoWebhookRoutes(app: FastifyInstance) {
+  app.post('/dodo', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!dodoConfigured()) return reply.code(503).send({ error: 'Payments are not configured' });
+    const headers: Record<string, string> = {};
+    for (const name of WEBHOOK_HEADERS) {
+      const v = req.headers[name];
+      if (typeof v !== 'string' || !v) return reply.code(401).send({ error: 'Unauthorized' });
+      headers[name] = v;
+    }
+    if (!req.rawBody) return reply.code(401).send({ error: 'Unauthorized' });
+    let event: { type: string; data?: unknown };
+    try {
+      event = verifyWebhook(req.rawBody.toString('utf8'), headers) as { type: string; data?: unknown };
+    } catch {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+    const eventId = headers['webhook-id']!;
+    if (!(HANDLED_EVENTS as readonly string[]).includes(event.type)) {
+      req.log.info({ eventId, type: event.type }, 'dodo webhook ignored');
+      return { ok: true, result: 'ignored' };
+    }
+    const summary = summarizeEvent(event);
+    try {
+      await prisma.billingEvent.create({
+        data: { eventId, type: event.type, payload: summary as unknown as Prisma.InputJsonValue },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+        return { ok: true, result: 'duplicate' };
+      throw err;
+    }
+    req.log.info(
+      {
+        eventId,
+        type: event.type,
+        paymentId: summary.paymentId,
+        orderId: summary.orderId,
+        status: summary.status,
+      },
+      'dodo webhook received',
+    );
+    try {
+      await enqueueBilling(eventId);
+    } catch (err) {
+      // not queued (or failed inline): forget it so Dodo's retry is processed instead of skipped
+      await prisma.billingEvent.deleteMany({ where: { eventId } });
+      const e = err as { status?: number; message?: string };
+      req.log.error(
+        { eventId, type: event.type, status: e.status, err: e.message?.slice(0, 200) },
+        'dodo webhook failed',
+      );
+      return reply.code(500).send({ error: 'Try again later' });
+    }
+    return { ok: true, result: 'accepted' };
+  });
 }

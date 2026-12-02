@@ -29,6 +29,8 @@ import { servicesFromScopes } from '../../integrations/google.js';
 import { accountApprovedEmail, mailConfigured, sendMail } from '../../lib/mailer.js';
 import { env } from '../../config.js';
 import { logEvent } from '../../services/audit.js';
+import { applyPaidOrder } from '../../billing/apply.js';
+import { paymentDTO } from '../billing.js';
 
 const idParam = z.object({ id: z.string().min(1) });
 
@@ -134,6 +136,13 @@ export async function adminRoutes(app: FastifyInstance) {
           where: { type: 'reply.failed', createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
         }),
         tokens30d: (tokens30._sum.tokensIn ?? 0) + (tokens30._sum.tokensOut ?? 0),
+        // payments that need the owner (Admin → Users → user → Payments)
+        paymentsReview30d: await prisma.payment.count({
+          where: { status: 'REVIEW', createdAt: { gte: since30 } },
+        }),
+        paymentsRefunded30d: await prisma.payment.count({
+          where: { status: 'REFUNDED', refundedAt: { gte: since30 } },
+        }),
       },
       plans: byPlan.map((p) => ({ plan: p.plan, count: p._count })),
       series: days.map((d) => ({
@@ -217,19 +226,21 @@ export async function adminRoutes(app: FastifyInstance) {
       },
     });
     if (!u) throw notFound('User not found');
-    const [monthMessages, tokens, totalMessages, contacts, errors, logs, skills] = await Promise.all([
-      messagesThisMonth(id),
-      prisma.message.aggregate({ where: { userId: id }, _sum: { tokensIn: true, tokensOut: true } }),
-      prisma.message.count({ where: { userId: id } }),
-      prisma.contact.count({ where: { userId: id } }),
-      prisma.eventLog.findMany({
-        where: { userId: id, level: 'ERROR' },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      prisma.eventLog.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 50 }),
-      prisma.userSkill.count({ where: { userId: id, enabled: true } }),
-    ]);
+    const [monthMessages, tokens, totalMessages, contacts, errors, logs, skills, payments] =
+      await Promise.all([
+        messagesThisMonth(id),
+        prisma.message.aggregate({ where: { userId: id }, _sum: { tokensIn: true, tokensOut: true } }),
+        prisma.message.count({ where: { userId: id } }),
+        prisma.contact.count({ where: { userId: id } }),
+        prisma.eventLog.findMany({
+          where: { userId: id, level: 'ERROR' },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        prisma.eventLog.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        prisma.userSkill.count({ where: { userId: id, enabled: true } }),
+        prisma.payment.findMany({ where: { userId: id }, orderBy: { createdAt: 'desc' }, take: 50 }),
+      ]);
     return {
       user: {
         id: u.id,
@@ -241,7 +252,6 @@ export async function adminRoutes(app: FastifyInstance) {
         planActive: isPlanActive(u),
         trialEndsAt: u.trialEndsAt,
         subscriptionStatus: u.subscriptionStatus,
-        razorpaySubscriptionId: u.razorpaySubscriptionId,
         currentPeriodEnd: u.currentPeriodEnd,
         bossNumbers: u.bossNumbers,
         emailVerified: !!u.emailVerifiedAt,
@@ -283,6 +293,7 @@ export async function adminRoutes(app: FastifyInstance) {
         skills,
         tokens: (tokens._sum.tokensIn ?? 0) + (tokens._sum.tokensOut ?? 0),
       },
+      payments: payments.map(paymentDTO),
       errors,
       logs,
     };
@@ -303,9 +314,8 @@ export async function adminRoutes(app: FastifyInstance) {
     if (input.plan) {
       data.plan = input.plan;
       if (input.plan === 'TRIAL') data.trialEndsAt = new Date(Date.now() + trialMs());
-      // manual plan grant by admin: 30 days of access unless a live subscription manages it
-      else if (!target.razorpaySubscriptionId || target.subscriptionStatus !== 'active')
-        data.currentPeriodEnd = new Date(Date.now() + plan(input.plan).durationDays * 86400_000);
+      // manual plan grant by admin: one plan period of access from today
+      else data.currentPeriodEnd = new Date(Date.now() + plan(input.plan).durationDays * 86400_000);
     }
     if (input.verifyEmail && !target.emailVerifiedAt) data.emailVerifiedAt = new Date();
     const approving = input.approve && !target.approvedAt;
@@ -345,6 +355,22 @@ export async function adminRoutes(app: FastifyInstance) {
       ok: true,
       user: { id: updated.id, plan: updated.plan, status: updated.status, trialEndsAt: updated.trialEndsAt },
     };
+  });
+
+  /**
+   * A payment Dodo confirmed but that did not match (amount, currency or user) waits in REVIEW.
+   * After checking it in the Dodo dashboard, the admin applies it here (exactly once, audited).
+   */
+  app.post('/payments/:orderId/apply-review', async (req) => {
+    const { orderId } = parse(z.object({ orderId: z.string().min(3).max(45) }), req.params);
+    const admin = user(req);
+    const payment = await prisma.payment.findUnique({ where: { orderId } });
+    if (!payment) throw notFound('Payment not found');
+    if (payment.status !== 'REVIEW') throw badRequest('Only payments waiting for review can be applied');
+    const result = await applyPaidOrder(orderId, { claimFrom: ['REVIEW'], actorId: admin.id });
+    if (result !== 'processed') throw conflict('This payment was already handled');
+    const updated = await prisma.payment.findUniqueOrThrow({ where: { orderId } });
+    return { ok: true, payment: paymentDTO(updated) };
   });
 
   /** "Login as": issues a session for the target user that remembers the admin. */
@@ -454,7 +480,12 @@ export async function adminRoutes(app: FastifyInstance) {
     const input = parse(planUpdateSchema, req.body);
     if (id === 'TRIAL' && input.priceInr !== 0) throw badRequest('The free trial must cost ₹0');
     if (id !== 'TRIAL' && input.priceInr === 0) throw badRequest('Paid plans need a price above ₹0');
-    const data = { ...input, id } as unknown as Prisma.InputJsonValue;
+    // the free trial is never sold
+    const data = {
+      ...input,
+      dodoProductId: id === 'TRIAL' ? null : input.dodoProductId,
+      id,
+    } as unknown as Prisma.InputJsonValue;
     await prisma.planSetting.upsert({ where: { plan: id }, create: { plan: id, data }, update: { data } });
     if (input.popular)
       // only one plan is "Most popular"

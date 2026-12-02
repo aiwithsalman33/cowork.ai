@@ -144,6 +144,21 @@ export function accountApprovedEmail(to: string, name: string, loginUrl: string)
   };
 }
 
+/** Payment needs the owner's attention (review, refund, dispute). No card or UPI details. */
+export function billingAdminEmail(to: string, subject: string, lines: string[], url: string): MailMessage {
+  return {
+    to,
+    subject: `[${BRAND.name}] ${subject}`,
+    text: `${lines.join('\n')}\n\nOpen: ${url}`,
+    html: layout(
+      escapeHtml(subject),
+      lines.map(escapeHtml).join('<br/>'),
+      { label: 'Open in admin', url },
+      'Sent because a payment needs your attention. Decide in Admin → Users.',
+    ),
+  };
+}
+
 export function newSignupAdminEmail(
   to: string,
   user: { name: string; email: string; businessName?: string | null },

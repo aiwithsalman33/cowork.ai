@@ -17,6 +17,7 @@ import type { TabularKind } from './services/tabular.js';
 import { dueProductSources, syncProductSource } from './services/products.js';
 import { enqueueKnowledge, enqueueProductSync } from './queue/index.js';
 import { tickFlows } from './services/flows.js';
+import { expireStaleCheckouts, processEvent } from './billing/dodo.js';
 import { setWebhook } from './channels/telegram.js';
 import { telegramToken } from './channels/index.js';
 import { webhookUrlFor } from './services/dto.js';
@@ -36,8 +37,10 @@ export function wireHandlers() {
       for (const id of await dueProductSources()) await enqueueProductSync(id);
       for (const id of await dueSheetDocuments()) await enqueueKnowledge(id, '', 'sync-sheet');
       await tickFlows();
+      await expireStaleCheckouts();
     },
     products: syncProductSource,
+    billing: processEvent,
     // knowledge-ingest jobs: "<doc kind>" (document / sheet as information), "product:<csv|xlsx>"
     // (products from a file) and "sync-sheet" (linked sheet used as information)
     knowledge: (id, tempPath, kind) => {

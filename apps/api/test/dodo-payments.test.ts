@@ -438,6 +438,12 @@ describe('Dodo payment confirmation', () => {
     expect(payment.error).toMatch(/Partial refund/);
   });
 
+  it('a refund for a payment Dodo says is not ours is acknowledged and ignored (no retry loop)', async () => {
+    const res = await sendWebhook('refund.succeeded', { refund_id: 'ref_x', payment_id: 'pay_notOurs999' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().result).toBe('accepted');
+  });
+
   it('if Dodo cannot be reached, the webhook answers 500 and the retry is processed (not skipped)', async () => {
     const s = await signup();
     const { orderId } = await checkout(s);

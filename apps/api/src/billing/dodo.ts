@@ -287,7 +287,11 @@ export function summarizeEvent(event: { type: string; data?: unknown }): DodoEve
 async function findByPaymentId(paymentId: string) {
   const known = await prisma.payment.findFirst({ where: { provider: 'dodo', providerPaymentId: paymentId } });
   if (known) return known;
-  const p = await dodo().payments.retrieve(paymentId);
+  // a payment Dodo doesn't know (404) is not ours: don't make Dodo retry the webhook for days
+  const p = await dodo()
+    .payments.retrieve(paymentId)
+    .catch((err: { status?: number }) => (err?.status === 404 ? null : Promise.reject(err)));
+  if (!p) return null;
   const orderId = (p.metadata as Record<string, string | undefined> | undefined)?.orderId;
   return orderId ? prisma.payment.findFirst({ where: { orderId, provider: 'dodo' } }) : null;
 }

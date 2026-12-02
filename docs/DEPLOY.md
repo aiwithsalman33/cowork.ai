@@ -4,15 +4,15 @@ Who this is for: whoever ships a change to production (today, the owner). Comman
 
 ## Environments
 
-|              | Local                                                 | Staging (recommended)                                | Production                                     |
-| ------------ | ----------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------- |
-| URL          | http://localhost:3000                                 | e.g. https://staging.coworkai.zenautomations.in      | https://coworkai.zenautomations.in             |
-| How it runs  | `docker compose up -d --build` (`docker-compose.yml`) | second Dokploy app, `docker-compose.prod.yml`        | Dokploy app, `docker-compose.prod.yml`         |
-| Database     | local Postgres container (port 5433)                  | its **own** Postgres (never production's)            | production Postgres + nightly off-site backups |
-| Telegram bot | a personal test bot                                   | a separate **test bot**                              | real customer bots                             |
-| Cashfree     | sandbox or off                                        | `CASHFREE_ENV=sandbox` + sandbox keys                | `CASHFREE_ENV=production` + live keys          |
-| Sentry       | off                                                   | `SENTRY_ENVIRONMENT=staging`                         | `SENTRY_ENVIRONMENT=production`                |
-| AI           | your own key, or `LLM_FAKE=true`                      | `LLM_FAKE=true` for load tests, otherwise a test key | tenants' own keys; `LLM_FAKE` must stay false  |
+|              | Local                                                 | Staging (recommended)                                | Production                                        |
+| ------------ | ----------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------- |
+| URL          | http://localhost:3000                                 | e.g. https://staging.coworkai.zenautomations.in      | https://coworkai.zenautomations.in                |
+| How it runs  | `docker compose up -d --build` (`docker-compose.yml`) | second Dokploy app, `docker-compose.prod.yml`        | Dokploy app, `docker-compose.prod.yml`            |
+| Database     | local Postgres container (port 5433)                  | its **own** Postgres (never production's)            | production Postgres + nightly off-site backups    |
+| Telegram bot | a personal test bot                                   | a separate **test bot**                              | real customer bots                                |
+| Payments     | Dodo `test_mode` or off                               | `DODO_PAYMENTS_ENVIRONMENT=test_mode` + test keys    | `DODO_PAYMENTS_ENVIRONMENT=live_mode` + live keys |
+| Sentry       | off                                                   | `SENTRY_ENVIRONMENT=staging`                         | `SENTRY_ENVIRONMENT=production`                   |
+| AI           | your own key, or `LLM_FAKE=true`                      | `LLM_FAKE=true` for load tests, otherwise a test key | tenants' own keys; `LLM_FAKE` must stay false     |
 
 ## How a change reaches production
 
@@ -47,7 +47,7 @@ Production changes **only** after tests and the web build pass. Every image is t
 ## Staging (recommended before risky changes)
 
 1. In Dokploy create a **second compose app** from the same repo and `docker-compose.prod.yml`, with its own domain (e.g. `staging.…`) and its **own** database volume (a separate app gets separate volumes automatically).
-2. Environment: same keys as production but new `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`; `CASHFREE_ENV=sandbox` with sandbox keys; `SENTRY_ENVIRONMENT=staging`; leave the backup variables empty.
+2. Environment: same keys as production but new `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`; `DODO_PAYMENTS_ENVIRONMENT=test_mode` with test keys, test products and its own test webhook; `SENTRY_ENVIRONMENT=staging`; leave the backup variables empty.
 3. Connect a separate **test Telegram bot** there, never a customer's bot.
 4. To try a version: set `APP_IMAGE_TAG=<sha>` on staging and deploy; when happy, merge/deploy to production.
 
@@ -70,6 +70,62 @@ Migrations only ever add columns and tables, so an older image runs fine against
 4. Sign in; open Conversations.
 5. Send one message to a test Telegram bot connected to your own account and check the reply arrives.
 6. Admin → Overview: "Failed replies (15 min)" is 0 or close to it.
+
+## Payments (Dodo Payments)
+
+Dodo Payments is the **merchant of record**: it sells the plan to the customer, takes the payment (UPI and
+cards in India, cards elsewhere), collects GST and issues the tax invoice. Checkout is a full-page redirect to
+Dodo's hosted page; the plan is applied only after the server confirms the payment with Dodo's API (webhook or
+return page). Flow and code: `docs/APPLICATION.md` §3.7.
+
+### Settings (Dokploy → Environment)
+
+| Variable                    | Value                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `BILLING_ENABLED`           | `true` to show "Buy" buttons (with both keys set); `false` = "contact us to upgrade" |
+| `DODO_PAYMENTS_API_KEY`     | Dodo → **Developer → API Keys** (a test key in test mode, a live key in live mode)   |
+| `DODO_PAYMENTS_WEBHOOK_KEY` | Dodo → **Developer → Webhooks** → the endpoint's signing secret (`whsec_…`)          |
+| `DODO_PAYMENTS_ENVIRONMENT` | `test_mode` or `live_mode`; must match the key and the webhook                       |
+| `DODO_PAYMENTS_RETURN_PATH` | `/billing` (default): where Dodo sends the customer back, on `APP_URL`               |
+
+### Products ↔ Admin → Plans
+
+Prices live in **Admin → Plans**, not in Dodo, so they can change without touching Dodo:
+
+1. In Dodo create **one one-time product per paid plan** (Starter, Growth) with **Pay what you want** enabled.
+   The minimum you set there must not be above our price; the product's own price is not used.
+2. Paste each product id (`pdt_…`) into Admin → Plans → the plan → **Dodo Payments product ID** and save.
+   A plan without one shows a warning badge and can't be bought online ("This plan can't be bought online yet").
+3. At checkout we send `amount = Admin price × 100` (paise) for that product, so the Admin price is always the
+   price charged. Test mode and live mode have **separate products**: paste the live ids when going live.
+
+### Tax (GST): added on top of the Admin price
+
+Dodo's payment object reports `total_amount` (tax included) and `tax` separately, and Dodo products have a
+**tax-inclusive** setting. Our choice: **create the products with tax-inclusive switched off**, so Dodo adds GST
+on top of the Admin price at checkout (₹499 plan → ₹499 + GST). The billing dialog says taxes are added at
+checkout. Before confirming a payment the server checks `total_amount − tax ≥ Admin price` (the pre-tax
+product amount); Billing → Payments shows the total and the tax.
+
+If a product is set to tax-inclusive by mistake, the pre-tax part is below our price and every payment lands in
+**REVIEW** instead of activating (safe: nothing is given away, the admin applies it after checking). The fix is
+to switch the product back to tax-exclusive. We could not confirm Dodo's default for this setting from its
+docs, so check it when creating each product.
+
+### Webhook
+
+Dodo → **Developer → Webhooks** → add `https://coworkai.zenautomations.in/webhooks/dodo`, subscribe to
+`payment.succeeded`, `payment.failed`, `payment.cancelled`, `refund.succeeded` and `dispute.opened`, and copy
+the signing secret into `DODO_PAYMENTS_WEBHOOK_KEY`. Webhooks are verified (Standard Webhooks), recorded once
+per `webhook-id` and processed on the `billing-event` queue; the endpoint answers within milliseconds.
+
+### Checks after enabling payments
+
+1. Billing shows "Buy" buttons (not "contact us"); the Admin → Plans badges say "On sale online".
+2. Test mode: buy Starter with Dodo's test UPI id (`success@upi`) or a test card from Dodo's docs. You return to
+   Billing → "Payment successful", the plan and "active until" change once, Billing → Payments shows the row
+   with tax, Logs show `billing.paid`, and Dodo's webhook log shows a 200.
+3. Try `failure@upi` and the Cancel link: "Payment not completed" / "Payment cancelled, nothing was charged".
 
 ## Database connections
 

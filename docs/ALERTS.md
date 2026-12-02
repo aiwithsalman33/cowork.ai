@@ -37,8 +37,9 @@ Customers not getting answers is the most important product failure.
 
 ## Payments
 
-- Cashfree dashboard → **Developers → Webhooks**: turn on failure notifications for the production endpoint, so a broken webhook URL is noticed.
-- RUNBOOK → "Cashfree webhook failing".
+- Dodo Payments dashboard → **Developer → Webhooks**: check the delivery logs for `https://<domain>/webhooks/dodo` after each deploy, and turn on failure notifications if your account offers them.
+- Set `ADMIN_EMAIL`: payments that need review, refunds and disputes are emailed there. Admin → Overview shows **"Payments to review (30d)"** and **"Refunds (30d)"**.
+- RUNBOOK → "Payment stuck", "Dodo webhook failing", "Refund issued".
 
 ## Cost and capacity
 

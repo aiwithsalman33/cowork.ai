@@ -402,7 +402,7 @@ let lastSweep = 0;
 
 /**
  * Checkouts nobody completed (Dodo sessions expire after 24 h) are marked FAILED. Called from the
- * minute tick; runs at most once a day unless forced. Historical Cashfree rows are left alone.
+ * minute tick; runs at most once a day unless forced. Rows from the previous provider are left alone.
  */
 export async function expireStaleCheckouts(now = new Date(), force = false) {
   if (!force && now.getTime() - lastSweep < 86_400_000) return 0;

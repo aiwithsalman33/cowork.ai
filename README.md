@@ -125,9 +125,11 @@ days, and the UI tells users to publish the app.
 **Sheets in the agent.** Agent Config → Google Sheets: add a _lookup_ sheet (price list, stock, menu). The agent gets
 a `read_sheet` tool and reads live rows. Add a _leads_ sheet and every captured lead is appended as a row.
 
-**Payments are on hold.** `BILLING_ENABLED=false` (default). Upgrade buttons open WhatsApp to +91 81480 35472, and
-admins change plans manually in Admin → Users. The Razorpay code stays in place: set the `RAZORPAY_*` values and
-`BILLING_ENABLED=true` when you're ready.
+**Payments (Dodo Payments).** One-time payment per plan period, nothing renews. Dodo Payments is the merchant
+of record (UPI and cards, GST invoices). With `BILLING_ENABLED=false` (default) upgrade buttons open WhatsApp to
++91 81480 35472 and admins change plans manually in Admin → Users. To sell online, set the `DODO_PAYMENTS_*`
+values, paste each paid plan's Dodo product id in Admin → Plans and set `BILLING_ENABLED=true`
+(see `docs/DEPLOY.md` → Payments).
 
 **Landing page contact form.** Opens WhatsApp to 8148035472 with the enquiry pre-filled, and stores a copy in
 Admin → Contact Messages.
@@ -138,8 +140,9 @@ Admin → Contact Messages.
 - httpOnly cookie sessions: 15-minute JWT plus rotating refresh tokens with reuse detection, double-submit CSRF, and
   SameSite=Lax.
 - Every tenant query is forced through `tenantDb(userId)`. Isolation is covered by tests.
-- Webhooks are verified: Telegram secret token, Meta `X-Hub-Signature-256`, Razorpay signature. Auth, email and
-  webhook routes are rate-limited.
+- Webhooks are verified: Telegram secret token, Meta `X-Hub-Signature-256`, Dodo Payments Standard Webhooks
+  signature. A plan is applied only after the server confirms the payment with Dodo. Auth, email and webhook
+  routes are rate-limited.
 - Email verification and reset tokens are single-use and stored hashed. Resend and forgot-password never reveal
   whether an account exists.
 - Admin actions are written to the audit log.

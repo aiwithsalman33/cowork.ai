@@ -29,11 +29,19 @@ Email **aiwithsalman33@gmail.com** with the subject "Security". Please include s
 
 ## Webhooks
 
-| Provider              | Check                                                                                                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telegram              | `X-Telegram-Bot-Api-Secret-Token` must equal the channel's random secret                                                                                      |
-| Meta (WhatsApp Cloud) | `X-Hub-Signature-256` HMAC-SHA256 of the raw body with the app secret; verify token for the subscription handshake                                            |
-| Cashfree              | Base64 HMAC-SHA256 of timestamp + raw body with the client secret; timestamp must be within 5 minutes; a paid order is applied once and the amount must match |
+| Provider              | Check                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telegram              | `X-Telegram-Bot-Api-Secret-Token` must equal the channel's random secret                                                                                                                                                                                                                                                                                                                 |
+| Meta (WhatsApp Cloud) | `X-Hub-Signature-256` HMAC-SHA256 of the raw body with the app secret; verify token for the subscription handshake                                                                                                                                                                                                                                                                       |
+| Dodo Payments         | [Standard Webhooks](https://www.standardwebhooks.com/): `webhook-signature` = `v1,` + Base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{raw body}` with the `whsec_` key (verified by the official SDK, `webhooks.unwrap`); timestamp within 5 minutes; any missing header or mismatch → 401 with no details. `webhook-id` is stored first (unique) so a retry is processed once. |
+
+**Payments are never confirmed by the browser.** A plan changes only after the server fetches the payment
+from Dodo (`GET /payments/{id}`) and finds status `succeeded`, our order id and user id in its metadata, the
+expected currency and at least the expected pre-tax amount. Anything else that succeeded goes to `REVIEW` for
+the admin (no plan change). Applying is one guarded `UPDATE … → PAID` in the same transaction as the user
+update, so a webhook and the return page racing each other apply it once. Logs carry only the payment id,
+our order id, the event type and status; webhook bodies, customer details and keys are never logged, and
+`BillingEvent` stores only ids, type, status and amounts.
 
 ## Admin access
 
@@ -61,7 +69,7 @@ Sentry is optional (off without a DSN). It is configured to collect **no persona
 
 ## Web security headers
 
-Content-Security-Policy allows only the app itself, the Cashfree SDK/checkout and (if set) the Sentry host; framing is denied; API responses are `Cache-Control: private, no-store`; HSTS is set by Caddy.
+Content-Security-Policy allows only the app itself and (if set) the Sentry host — payments use Dodo's hosted checkout by full-page redirect, so no third-party script or frame is allowed; framing is denied; API responses are `Cache-Control: private, no-store`; HSTS is set by Caddy.
 
 ## Dependency audit
 

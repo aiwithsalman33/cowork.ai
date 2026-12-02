@@ -1,4 +1,4 @@
--- Dodo Payments (additive only: nothing is dropped; Cashfree rows stay readable as provider 'cashfree')
+-- Dodo Payments (additive only: nothing is dropped; existing rows keep reading as the previous provider)
 ALTER TABLE "Payment" ADD COLUMN "provider" TEXT NOT NULL DEFAULT 'cashfree',
 ADD COLUMN "providerPaymentId" TEXT,
 ADD COLUMN "checkoutSessionId" TEXT,

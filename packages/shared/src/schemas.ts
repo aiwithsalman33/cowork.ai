@@ -3,12 +3,77 @@ import { PLAN_IDS } from './plans.js';
 import { PROVIDER_IDS } from './providers.js';
 
 // ---------- Auth ----------
+/** Affiliate coupon code: stored uppercase; letters, digits, - and _ (3–32). */
+export const couponCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9][A-Z0-9_-]{2,31}$/, 'Use 3–32 letters, digits, - or _');
+
+/** Free text from a URL: anything unusable is dropped instead of failing the signup. */
+const attrText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .transform((v) => v.slice(0, max) || undefined)
+    .optional()
+    .catch(undefined);
+
+/** Where a signup came from, as the browser remembered it from the landing link. */
+export const attributionSchema = z.object({
+  utmSource: attrText(100),
+  utmMedium: attrText(100),
+  utmCampaign: attrText(100),
+  utmTerm: attrText(100),
+  utmContent: attrText(100),
+  referrer: attrText(300),
+  coupon: couponCodeSchema.optional().catch(undefined),
+});
+export type Attribution = z.infer<typeof attributionSchema>;
+
 export const signupSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.string().trim().toLowerCase().email().max(200),
   password: z.string().min(8, 'At least 8 characters').max(200),
   businessName: z.string().trim().max(120).optional(),
+  attribution: attributionSchema.optional().catch(undefined),
 });
+
+const paidPlan = z.enum(['STARTER', 'GROWTH']);
+
+export const couponCreateSchema = z.object({
+  /** empty = generate one */
+  code: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .pipe(couponCodeSchema.optional())
+    .optional(),
+  affiliateName: z.string().trim().min(2, 'Who is this coupon for?').max(80),
+  note: z
+    .string()
+    .trim()
+    .max(200)
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
+  percentOff: z.number().int().min(1, 'At least 1%').max(90, 'At most 90%'),
+  maxRedemptions: z.number().int().min(1).max(1_000_000).nullable().optional(),
+  expiresAt: z.coerce.date().nullable().optional(),
+  /** empty = every paid plan */
+  plans: z.array(paidPlan).max(2).default([]),
+  oncePerUser: z.boolean().default(true),
+});
+export const couponUpdateSchema = couponCreateSchema
+  .omit({ code: true })
+  .partial()
+  .extend({ active: z.boolean().optional() });
+
+export const couponCheckSchema = z.object({ code: couponCodeSchema, plan: paidPlan });
+
+/** Price after an affiliate coupon, whole rupees, never below ₹1. */
+export const discountedPrice = (priceInr: number, percentOff: number) =>
+  Math.max(1, Math.round((priceInr * (100 - percentOff)) / 100));
 export type SignupInput = z.infer<typeof signupSchema>;
 
 export const loginSchema = z.object({
@@ -217,6 +282,13 @@ export const checkoutSchema = z.object({
     .default('IN'),
   /** optional and unused: Dodo Payments collects the phone number itself when it needs one */
   phone: z.string().trim().max(20).optional(),
+  /** affiliate coupon; checked again on the server */
+  coupon: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .pipe(couponCodeSchema.optional())
+    .optional(),
 });
 
 // ---------- Admin ----------

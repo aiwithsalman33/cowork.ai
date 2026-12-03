@@ -47,6 +47,11 @@ export interface PaymentDTO {
   paidAt: string | null;
   refundedAt: string | null;
   createdAt: string;
+  /** affiliate coupon used; amountInr is then the discounted price */
+  couponCode: string | null;
+  discountPercent: number | null;
+  /** plan price before the coupon */
+  listPriceInr: number | null;
 }
 
 export interface ChannelDTO {

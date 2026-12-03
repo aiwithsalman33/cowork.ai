@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Affiliate coupons and signup source
+
+- **Admin → Coupons & affiliates:** create a coupon per affiliate (own or generated code, % off up to 90, optional
+  plans, usage limit, end date, once per customer) and copy its signup and login links. The list shows signups,
+  paid orders and revenue per coupon, and **Uses** shows who signed up and paid with it.
+- Links carry `coupon` and `utm_*` tags. The signup page shows the discount; Billing fills the coupon in at
+  checkout, and the customer can also type one. The server checks the coupon again and charges the discounted
+  price through Dodo.
+- **Admin → Users → user → Source:** UTM source, medium, campaign, term, content, referrer and signup coupon.
+- Database: new `Coupon` table and nullable columns on `User` and `Payment` (additive).
+
 ### Payments: Dodo Payments replaces Cashfree
 
 - Plan purchases go through **Dodo Payments** (merchant of record: UPI and cards, GST and tax invoices by Dodo). Billing → Buy → choose the billing country → Dodo's hosted checkout → back to Billing, which confirms the payment with the server. No phone number and no third-party script any more.

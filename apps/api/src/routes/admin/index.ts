@@ -4,6 +4,8 @@ import { z } from 'zod';
 import {
   adminUserQuerySchema,
   adminUserUpdateSchema,
+  couponCreateSchema,
+  couponUpdateSchema,
   featureFlagSchema,
   paginationSchema,
   planUpdateSchema,
@@ -31,6 +33,7 @@ import { env } from '../../config.js';
 import { logEvent } from '../../services/audit.js';
 import { applyPaidOrder } from '../../billing/apply.js';
 import { paymentDTO } from '../billing.js';
+import { couponLinks, generateCode } from '../../services/coupons.js';
 
 const idParam = z.object({ id: z.string().min(1) });
 
@@ -223,6 +226,7 @@ export async function adminRoutes(app: FastifyInstance) {
         apiKeys: { select: { provider: true, model: true, last4: true, updatedAt: true } },
         googleConnection: { select: { email: true, status: true, scopes: true, connectedAt: true } },
         agentSheets: { select: { name: true, purpose: true } },
+        signupCoupon: { select: { id: true, code: true, affiliateName: true, percentOff: true } },
       },
     });
     if (!u) throw notFound('User not found');
@@ -286,6 +290,15 @@ export async function adminRoutes(app: FastifyInstance) {
           }
         : null,
       sheets: u.agentSheets,
+      attribution: {
+        utmSource: u.utmSource,
+        utmMedium: u.utmMedium,
+        utmCampaign: u.utmCampaign,
+        utmTerm: u.utmTerm,
+        utmContent: u.utmContent,
+        referrer: u.signupReferrer,
+        coupon: u.signupCoupon,
+      },
       usage: {
         monthMessages,
         totalMessages,
@@ -596,5 +609,144 @@ export async function adminRoutes(app: FastifyInstance) {
       prisma.contactMessage.count(),
     ]);
     return { items, total, page, pageSize };
+  });
+
+  // ---------------- Affiliate coupons ----------------
+  const couponDTO = (
+    c: Prisma.CouponGetPayload<object>,
+    stats: { signups: number; paid: number; revenueInr: number },
+  ) => ({
+    id: c.id,
+    code: c.code,
+    percentOff: c.percentOff,
+    affiliateName: c.affiliateName,
+    note: c.note,
+    active: c.active,
+    maxRedemptions: c.maxRedemptions,
+    expiresAt: c.expiresAt,
+    plans: c.plans,
+    oncePerUser: c.oncePerUser,
+    createdAt: c.createdAt,
+    links: couponLinks(c),
+    ...stats,
+  });
+
+  async function couponStats(ids: string[]) {
+    const [signups, paid] = await Promise.all([
+      prisma.user.groupBy({ by: ['signupCouponId'], where: { signupCouponId: { in: ids } }, _count: true }),
+      prisma.payment.groupBy({
+        by: ['couponId'],
+        where: { couponId: { in: ids }, status: 'PAID' },
+        _count: true,
+        _sum: { amountInr: true },
+      }),
+    ]);
+    return (id: string) => {
+      const p = paid.find((x) => x.couponId === id);
+      return {
+        signups: signups.find((x) => x.signupCouponId === id)?._count ?? 0,
+        paid: p?._count ?? 0,
+        revenueInr: p?._sum.amountInr ?? 0,
+      };
+    };
+  }
+
+  app.get('/coupons', async () => {
+    const coupons = await prisma.coupon.findMany({ orderBy: { createdAt: 'desc' }, take: 500 });
+    const stats = await couponStats(coupons.map((c) => c.id));
+    return { coupons: coupons.map((c) => couponDTO(c, stats(c.id))) };
+  });
+
+  app.post('/coupons', async (req, reply) => {
+    const input = parse(couponCreateSchema, req.body);
+    const admin = user(req);
+    let code = input.code ?? generateCode();
+    if (input.code && (await prisma.coupon.findUnique({ where: { code } })))
+      throw conflict('That coupon code is already taken');
+    // a generated code that happens to exist: draw again
+    for (let i = 0; !input.code && i < 5 && (await prisma.coupon.findUnique({ where: { code } })); i++)
+      code = generateCode();
+    let created;
+    try {
+      created = await prisma.coupon.create({
+        data: {
+          code,
+          affiliateName: input.affiliateName,
+          note: input.note ?? null,
+          percentOff: input.percentOff,
+          maxRedemptions: input.maxRedemptions ?? null,
+          expiresAt: input.expiresAt ?? null,
+          plans: input.plans,
+          oncePerUser: input.oncePerUser,
+          createdById: admin.id,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')
+        throw conflict('That coupon code is already taken');
+      throw err;
+    }
+    await audit(
+      admin.id,
+      'coupon.create',
+      { type: 'coupon', id: created.id },
+      { code, percentOff: created.percentOff, affiliate: created.affiliateName },
+      req.ip,
+    );
+    return reply.code(201).send({ coupon: couponDTO(created, { signups: 0, paid: 0, revenueInr: 0 }) });
+  });
+
+  app.patch('/coupons/:id', async (req) => {
+    const { id } = parse(idParam, req.params);
+    const input = parse(couponUpdateSchema, req.body);
+    if (!(await prisma.coupon.findUnique({ where: { id } }))) throw notFound('Coupon not found');
+    const updated = await prisma.coupon.update({
+      where: { id },
+      data: {
+        ...(input.affiliateName !== undefined ? { affiliateName: input.affiliateName } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        ...(input.percentOff !== undefined ? { percentOff: input.percentOff } : {}),
+        ...(input.maxRedemptions !== undefined ? { maxRedemptions: input.maxRedemptions } : {}),
+        ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
+        ...(input.plans !== undefined ? { plans: input.plans } : {}),
+        ...(input.oncePerUser !== undefined ? { oncePerUser: input.oncePerUser } : {}),
+        ...(input.active !== undefined ? { active: input.active } : {}),
+      },
+    });
+    await audit(
+      user(req).id,
+      'coupon.update',
+      { type: 'coupon', id },
+      { code: updated.code, ...input },
+      req.ip,
+    );
+    const stats = await couponStats([id]);
+    return { coupon: couponDTO(updated, stats(id)) };
+  });
+
+  /** Who signed up with the coupon and which orders used it (for paying the affiliate). */
+  app.get('/coupons/:id/uses', async (req) => {
+    const { id } = parse(idParam, req.params);
+    if (!(await prisma.coupon.findUnique({ where: { id } }))) throw notFound('Coupon not found');
+    const [signups, payments] = await Promise.all([
+      prisma.user.findMany({
+        where: { signupCouponId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { id: true, name: true, email: true, plan: true, createdAt: true },
+      }),
+      prisma.payment.findMany({
+        where: { couponId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: { user: { select: { id: true, name: true, email: true } } },
+      }),
+    ]);
+    return {
+      signups,
+      payments: payments
+        .filter((p) => p.status !== 'CREATED')
+        .map((p) => ({ ...paymentDTO(p), user: p.user })),
+    };
   });
 }

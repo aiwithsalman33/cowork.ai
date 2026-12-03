@@ -60,27 +60,39 @@ export async function createCheckout(opts: {
   user: { id: string; name: string; email: string };
   plan: Exclude<Plan, 'TRIAL'>;
   country: string;
+  /** an affiliate coupon already checked by quoteCoupon */
+  coupon?: { id: string; code: string; percentOff: number; discountedInr: number };
 }) {
   const p = planDef(opts.plan);
   if (!p.dodoProductId) throw new PlanNotForSaleError("This plan can't be bought online yet");
   if (p.priceInr < 1) throw new PlanNotForSaleError("This plan can't be bought online yet");
+  // what we charge (before tax); confirmPayment later checks Dodo's amount against this
+  const amountInr = opts.coupon ? opts.coupon.discountedInr : p.priceInr;
   const orderId = newOrderId();
   await prisma.payment.create({
     data: {
       userId: opts.user.id,
       orderId,
       plan: opts.plan,
-      amountInr: p.priceInr,
+      amountInr,
       durationDays: p.durationDays,
       status: 'CREATED',
       provider: 'dodo',
       currency: 'INR',
+      ...(opts.coupon
+        ? {
+            couponId: opts.coupon.id,
+            couponCode: opts.coupon.code,
+            discountPercent: opts.coupon.percentOff,
+            listPriceInr: p.priceInr,
+          }
+        : {}),
     },
   });
   const india = opts.country === 'IN';
   type CreateParams = Parameters<DodoPayments['checkoutSessions']['create']>[0];
   const body: CreateParams = {
-    product_cart: [{ product_id: p.dodoProductId, quantity: 1, amount: p.priceInr * 100 }],
+    product_cart: [{ product_id: p.dodoProductId, quantity: 1, amount: amountInr * 100 }],
     customer: { email: opts.user.email, name: opts.user.name.slice(0, 100) },
     billing_address: { country: opts.country as NonNullable<CreateParams['billing_address']>['country'] },
     ...(india
@@ -91,7 +103,12 @@ export async function createCheckout(opts: {
       : {}),
     return_url: returnUrl(orderId),
     cancel_url: `${returnUrl(orderId)}&cancelled=1`,
-    metadata: { orderId, userId: opts.user.id, plan: opts.plan },
+    metadata: {
+      orderId,
+      userId: opts.user.id,
+      plan: opts.plan,
+      ...(opts.coupon ? { coupon: opts.coupon.code } : {}),
+    },
     feature_flags: {
       allow_discount_code: false,
       redirect_immediately: true,

@@ -83,10 +83,22 @@ export async function authRoutes(app: FastifyInstance) {
       select: { id: true },
     });
     const now = new Date();
+    const attr = input.attribution;
+    // an unknown or switched-off coupon is ignored: it must never block a signup
+    const signupCoupon = attr?.coupon
+      ? await prisma.coupon.findFirst({ where: { code: attr.coupon, active: true }, select: { id: true } })
+      : null;
     const created = await prisma.user.create({
       data: {
         email: input.email,
         name: input.name,
+        utmSource: attr?.utmSource ?? null,
+        utmMedium: attr?.utmMedium ?? null,
+        utmCampaign: attr?.utmCampaign ?? null,
+        utmTerm: attr?.utmTerm ?? null,
+        utmContent: attr?.utmContent ?? null,
+        signupReferrer: attr?.referrer ?? null,
+        signupCouponId: signupCoupon?.id ?? null,
         passwordHash: await hashPassword(input.password),
         emailVerifiedAt: now,
         approvedAt: now,

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { Prisma, type Payment } from '@prisma/client';
-import { checkoutSchema } from '@cowork/shared';
+import { checkoutSchema, couponCheckSchema } from '@cowork/shared';
+import { quoteCoupon, usableCoupon } from '../services/coupons.js';
 import { z } from 'zod';
 import { allPlansJSON } from '../services/plans.js';
 import { authenticate, user } from '../plugins/auth.js';
@@ -23,6 +24,17 @@ import { audit } from '../services/audit.js';
 import { env } from '../config.js';
 
 export const billingEnabled = () => env.BILLING_ENABLED && dodoConfigured();
+
+/** The coupon from the user's signup link, pre-filled at checkout while anyone may still use it. */
+async function signupCouponFor(userId: string) {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { signupCoupon: { select: { code: true } } },
+  });
+  if (!u?.signupCoupon) return null;
+  const found = await usableCoupon(u.signupCoupon.code);
+  return 'coupon' in found ? { code: found.coupon.code, percentOff: found.coupon.percentOff } : null;
+}
 
 export async function billingRoutes(app: FastifyInstance) {
   app.get('/billing', { preHandler: authenticate }, async (req) => {
@@ -68,6 +80,7 @@ export async function billingRoutes(app: FastifyInstance) {
       billingEnabled: billingEnabled(),
       history: events,
       payments: payments.map(paymentDTO),
+      suggestedCoupon: await signupCouponFor(u.id),
     };
   });
 
@@ -75,25 +88,62 @@ export async function billingRoutes(app: FastifyInstance) {
     '/billing/checkout',
     { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req) => {
-      const { plan, country } = parse(checkoutSchema, req.body);
+      const { plan, country, coupon: code } = parse(checkoutSchema, req.body);
       const u = user(req);
       if (req.auth?.impersonatorId) throw badRequest('Admins cannot pay while viewing as a user');
       if (!billingEnabled()) {
         throw badRequest('Online payments are not switched on yet. Please contact us to upgrade.');
       }
+      // checked here, not trusted from the dialog: a bad code stops the checkout with the reason
+      const quote = code ? await quoteCoupon(code, plan, u.id) : null;
       try {
-        const order = await createCheckout({ user: u, plan, country });
+        const order = await createCheckout({
+          user: u,
+          plan,
+          country,
+          ...(quote
+            ? {
+                coupon: {
+                  id: quote.coupon.id,
+                  code: quote.coupon.code,
+                  percentOff: quote.coupon.percentOff,
+                  discountedInr: quote.discountedInr,
+                },
+              }
+            : {}),
+        });
         await audit(
           u.id,
           'billing.checkout_started',
           { type: 'plan', id: plan },
-          { orderId: order.orderId, provider: 'dodo', country },
+          {
+            orderId: order.orderId,
+            provider: 'dodo',
+            country,
+            ...(quote ? { coupon: quote.coupon.code } : {}),
+          },
         );
         return order;
       } catch (err) {
         if (err instanceof PlanNotForSaleError) throw badRequest("This plan can't be bought online yet");
         throw new HttpError(502, 'Could not start the payment. Please try again.', 'PAYMENT_PROVIDER');
       }
+    },
+  );
+
+  /** Prices a plan with a coupon for the checkout dialog. Limited: codes must not be guessable by trial. */
+  app.post(
+    '/billing/coupon',
+    { preHandler: authenticate, config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } },
+    async (req) => {
+      const { code, plan } = parse(couponCheckSchema, req.body);
+      const q = await quoteCoupon(code, plan, user(req).id);
+      return {
+        code: q.coupon.code,
+        percentOff: q.coupon.percentOff,
+        priceInr: q.priceInr,
+        discountedInr: q.discountedInr,
+      };
     },
   );
 
@@ -150,6 +200,9 @@ export function paymentDTO(p: Payment) {
     paidAt: p.paidAt,
     refundedAt: p.refundedAt,
     createdAt: p.createdAt,
+    couponCode: p.couponCode,
+    discountPercent: p.discountPercent,
+    listPriceInr: p.listPriceInr,
   };
 }
 

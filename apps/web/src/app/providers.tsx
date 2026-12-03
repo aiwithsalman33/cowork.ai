@@ -1,11 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiError } from '@/lib/api';
+import { captureAttribution } from '@/lib/attribution';
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  // affiliate links (?coupon=…&utm_source=…) can land on any page
+  useEffect(() => captureAttribution(), []);
   const [client] = useState(
     () =>
       new QueryClient({

@@ -30,9 +30,14 @@ export function proxy(req: NextRequest) {
     return NextResponse.redirect(url);
   }
   if ((pathname === '/login' || pathname === '/signup') && req.cookies.has('pa_at')) {
+    // already signed in: go where the link pointed (same-site only), keeping an affiliate
+    // link's coupon and utm_* tags so the page there can remember them
+    const next = req.nextUrl.searchParams.get('next');
     const url = req.nextUrl.clone();
-    url.pathname = '/dashboard';
+    url.pathname = next && /^\/(?![/\\])[^?#]*$/.test(next) ? next : '/dashboard';
     url.search = '';
+    for (const [k, v] of req.nextUrl.searchParams)
+      if (k === 'coupon' || k.startsWith('utm_')) url.searchParams.set(k, v);
     return NextResponse.redirect(url);
   }
   return NextResponse.next();

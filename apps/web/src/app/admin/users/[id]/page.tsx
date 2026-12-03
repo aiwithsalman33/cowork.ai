@@ -1,5 +1,5 @@
 'use client';
-import { use } from 'react';
+import { Fragment, use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -51,6 +51,15 @@ type Detail = {
   apiKeys: { provider: string; model: string; last4: string }[];
   google: { email: string | null; status: string; services: string[] } | null;
   sheets: { name: string; purpose: string }[];
+  attribution: {
+    utmSource: string | null;
+    utmMedium: string | null;
+    utmCampaign: string | null;
+    utmTerm: string | null;
+    utmContent: string | null;
+    referrer: string | null;
+    coupon: { id: string; code: string; affiliateName: string; percentOff: number } | null;
+  };
   usage: { monthMessages: number; totalMessages: number; contacts: number; skills: number; tokens: number };
   payments: PaymentDTO[];
   errors: Log[];
@@ -58,6 +67,51 @@ type Detail = {
 };
 
 const ICON = { INFO: Info, WARN: AlertTriangle, ERROR: AlertCircle };
+
+/** Where the user came from: UTM tags and coupon of the link they signed up with. */
+function SourceCard({ a }: { a: Detail['attribution'] }) {
+  const rows: [string, React.ReactNode][] = [
+    ['UTM source', a.utmSource],
+    ['UTM medium', a.utmMedium],
+    ['UTM campaign', a.utmCampaign],
+    ['UTM term', a.utmTerm],
+    ['UTM content', a.utmContent],
+    ['Referrer', a.referrer],
+    [
+      'Signup coupon',
+      a.coupon && (
+        <Link href="/admin/coupons" className="hover:underline">
+          <span className="font-mono">{a.coupon.code}</span> · {a.coupon.affiliateName} ({a.coupon.percentOff}
+          % off)
+        </Link>
+      ),
+    ],
+  ];
+  const empty = rows.every(([, v]) => !v);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Source</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm">
+        {empty ? (
+          <p className="text-muted-foreground">
+            Direct signup: no UTM tags, referrer or coupon were recorded.
+          </p>
+        ) : (
+          <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-y-2">
+            {rows.map(([label, value]) => (
+              <Fragment key={label}>
+                <span className="text-muted-foreground">{label}</span>
+                <span className="break-words">{value || '—'}</span>
+              </Fragment>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 function PaymentsCard({ userId, payments }: { userId: string; payments: PaymentDTO[] }) {
   const apply = useAction(
@@ -79,6 +133,12 @@ function PaymentsCard({ userId, payments }: { userId: string; payments: PaymentD
             <div className="min-w-0">
               <div className="font-medium">
                 {p.plan} · {paymentAmount(p)} · {p.durationDays} days
+                {p.couponCode && (
+                  <span className="font-normal text-primary">
+                    {' '}
+                    · {p.discountPercent}% off with {p.couponCode}
+                  </span>
+                )}
               </div>
               <div className="text-xs text-muted-foreground">
                 {providerLabel(p.provider)} · order {p.orderId}
@@ -210,7 +270,10 @@ export default function TenantDetail({ params }: { params: Promise<{ id: string 
         </Card>
       </div>
 
-      <PaymentsCard userId={u.id} payments={data.payments} />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <SourceCard a={data.attribution} />
+        <PaymentsCard userId={u.id} payments={data.payments} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {[

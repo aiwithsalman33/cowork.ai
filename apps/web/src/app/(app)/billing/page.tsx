@@ -14,6 +14,8 @@ import {
   MessageCircle,
   RefreshCw,
   ShieldCheck,
+  TicketPercent,
+  X,
   XCircle,
 } from 'lucide-react';
 import { BRAND, limitLines, whatsappLink, type PaymentDTO, type PlanId, type PlanJSON } from '@cowork/shared';
@@ -22,12 +24,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader, Progress, Skeleton } from '@/components/ui/misc';
 import { Field } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip } from '@/components/ui/tooltip';
 import { PaymentStatusPill, paymentAmount, providerLabel } from '@/components/payments';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { get, post } from '@/lib/api';
 import { soldOnline } from '@/lib/plans';
+import { storedCoupon } from '@/lib/attribution';
 import { useAction, useMe } from '@/lib/hooks';
 import { cn, formatDateTime } from '@/lib/utils';
 
@@ -50,6 +54,8 @@ type BillingRes = {
   billingEnabled: boolean;
   history: { id: string; message: string; createdAt: string; level: string }[];
   payments: PaymentDTO[];
+  /** the coupon from the user's signup link, while it can still be used */
+  suggestedCoupon: { code: string; percentOff: number } | null;
 };
 
 function UsageRow({ label, u }: { label: string; u: Usage }) {
@@ -152,6 +158,15 @@ function BillingPage() {
       </section>
 
       <h2 className="mb-4 font-display text-xl font-semibold">Plans</h2>
+      {data.billingEnabled && data.suggestedCoupon && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-primary/30 bg-primary-soft p-3 text-sm">
+          <TicketPercent className="h-4 w-4 shrink-0 text-primary" />
+          <span>
+            Your coupon <strong className="font-mono">{data.suggestedCoupon.code}</strong> gives{' '}
+            <strong>{data.suggestedCoupon.percentOff}% off</strong>. It is filled in when you buy.
+          </span>
+        </div>
+      )}
       <div className="grid gap-5 md:grid-cols-3">
         {data.plans.map((p) => {
           const isCurrent = p.id === data.plan && data.planActive;
@@ -262,6 +277,12 @@ function BillingPage() {
                 <span>
                   {data.plans.find((x) => x.id === p.plan)?.name ?? p.plan} · {paymentAmount(p)} ·{' '}
                   {p.durationDays} days
+                  {p.couponCode && (
+                    <span className="text-primary">
+                      {' '}
+                      · {p.discountPercent}% off with {p.couponCode}
+                    </span>
+                  )}
                   <span className="block text-xs text-muted-foreground">
                     Order {p.orderId} ·{' '}
                     <Tooltip
@@ -301,7 +322,13 @@ function BillingPage() {
           </CardContent>
         </Card>
       )}
-      {buying && <CheckoutDialog plan={buying} onClose={() => setBuying(null)} />}
+      {buying && (
+        <CheckoutDialog
+          plan={buying}
+          initialCoupon={data.suggestedCoupon?.code ?? storedCoupon()}
+          onClose={() => setBuying(null)}
+        />
+      )}
     </div>
   );
 }
@@ -340,12 +367,60 @@ function countryName(code: string) {
   }
 }
 
-function CheckoutDialog({ plan, onClose }: { plan: PlanJSON; onClose: () => void }) {
+type CouponQuote = { code: string; percentOff: number; priceInr: number; discountedInr: number };
+
+/** Coupon box: checks the code with the server and shows the new price; the server checks it again. */
+function useCoupon(plan: PlanJSON, initial: string | null) {
+  const [code, setCode] = useState(initial ?? '');
+  const [quote, setQuote] = useState<CouponQuote | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  async function apply(value = code) {
+    const c = value.trim().toUpperCase();
+    setError(null);
+    setQuote(null);
+    if (!c) return;
+    setChecking(true);
+    try {
+      setQuote(await post<CouponQuote>('/billing/coupon', { code: c, plan: plan.id }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not check this coupon');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  // a coupon from the user's affiliate link is checked as soon as the dialog opens
+  useEffect(() => {
+    if (initial) void apply(initial);
+  }, []);
+
+  const remove = () => {
+    setCode('');
+    setQuote(null);
+    setError(null);
+  };
+  return { code, setCode, quote, error, checking, apply, remove };
+}
+
+function CheckoutDialog({
+  plan,
+  initialCoupon,
+  onClose,
+}: {
+  plan: PlanJSON;
+  initialCoupon: string | null;
+  onClose: () => void;
+}) {
   const [country, setCountry] = useState('IN');
+  const coupon = useCoupon(plan, initialCoupon);
   const pay = useAction(async () => {
     const order = await post<{ orderId: string; checkoutUrl: string }>('/billing/checkout', {
       plan: plan.id,
       country,
+      // only a code the server accepted; a typed but unchecked code is not sent
+      ...(coupon.quote ? { coupon: coupon.quote.code } : {}),
     });
     // leaves this page for Dodo's hosted checkout; the customer comes back to /billing?order=…
     window.location.href = order.checkoutUrl;
@@ -362,11 +437,58 @@ function CheckoutDialog({ plan, onClose }: { plan: PlanJSON; onClose: () => void
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-baseline justify-between rounded-xl bg-primary-soft p-4">
-          <span className="font-medium">{plan.name}</span>
-          <span className="font-display text-2xl font-semibold">
-            ₹{plan.priceInr.toLocaleString('en-IN')}
+          <span className="font-medium">
+            {plan.name}
+            {coupon.quote && (
+              <span className="block text-xs font-normal text-primary">
+                {coupon.quote.percentOff}% off with {coupon.quote.code}
+              </span>
+            )}
+          </span>
+          <span className="text-right">
+            {coupon.quote && (
+              <span className="mr-2 text-sm text-muted-foreground line-through">
+                ₹{coupon.quote.priceInr.toLocaleString('en-IN')}
+              </span>
+            )}
+            <span className="font-display text-2xl font-semibold">
+              ₹{(coupon.quote?.discountedInr ?? plan.priceInr).toLocaleString('en-IN')}
+            </span>
           </span>
         </div>
+        <Field label="Coupon code" htmlFor="pay-coupon" error={coupon.error ?? undefined}>
+          <div className="flex gap-2">
+            <Input
+              id="pay-coupon"
+              value={coupon.code}
+              placeholder="Optional"
+              autoComplete="off"
+              className="font-mono uppercase"
+              disabled={!!coupon.quote || pay.isPending}
+              onChange={(e) => coupon.setCode(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void coupon.apply();
+                }
+              }}
+            />
+            {coupon.quote ? (
+              <Button variant="outline" onClick={coupon.remove} disabled={pay.isPending}>
+                <X /> Remove
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                loading={coupon.checking}
+                disabled={!coupon.code.trim()}
+                onClick={() => void coupon.apply()}
+              >
+                <TicketPercent /> Apply
+              </Button>
+            )}
+          </div>
+        </Field>
         <Field
           label="Billing country"
           htmlFor="pay-country"

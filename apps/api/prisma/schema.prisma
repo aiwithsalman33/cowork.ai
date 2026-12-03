@@ -112,6 +112,16 @@ model User {
   pendingPlan            Plan?
   currentPeriodEnd       DateTime?
   lastLoginAt            DateTime?
+  /// where the signup came from (utm_* of the last tracked visit before signing up)
+  utmSource              String?
+  utmMedium              String?
+  utmCampaign            String?
+  utmTerm                String?
+  utmContent             String?
+  /// external page that first sent the visitor (document.referrer), if any
+  signupReferrer         String?
+  /// affiliate coupon from the link the user signed up with
+  signupCouponId         String?
   createdAt              DateTime   @default(now())
   updatedAt              DateTime   @updatedAt
 
@@ -145,8 +155,11 @@ model User {
   payments            Payment[]
   usageEvents         UsageEvent[]
   auditLogsAsActor    AuditLog[]           @relation("AuditActor")
+  signupCoupon        Coupon?              @relation("SignupCoupon", fields: [signupCouponId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
+  @@index([utmSource])
+  @@index([signupCouponId])
 }
 
 model RefreshToken {
@@ -643,13 +656,48 @@ model Payment {
   error             String?
   paidAt            DateTime?
   refundedAt        DateTime?
+  /// affiliate coupon used for this order; amountInr is then the discounted price
+  couponId          String?
+  couponCode        String?
+  discountPercent   Int?
+  /// the plan price before the coupon
+  listPriceInr      Int?
   createdAt         DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coupon Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([providerPaymentId])
   @@index([status, createdAt])
+  @@index([couponId, status])
+}
+
+/// Affiliate coupon: a percentage off paid plans, shared through a signup or login link.
+model Coupon {
+  id             String    @id @default(cuid())
+  /// uppercase letters, digits, - and _ (3–32)
+  code           String    @unique
+  /// 1–90
+  percentOff     Int
+  affiliateName  String
+  note           String?
+  active         Boolean   @default(true)
+  /// paid orders allowed in total; null = no limit
+  maxRedemptions Int?
+  expiresAt      DateTime?
+  /// plans it applies to; empty = every paid plan
+  plans          Plan[]    @default([])
+  /// each user can buy with it once
+  oncePerUser    Boolean   @default(true)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  payments Payment[]
+  signups  User[]    @relation("SignupCoupon")
+
+  @@index([createdAt])
 }
 
 /**

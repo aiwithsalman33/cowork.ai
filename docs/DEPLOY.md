@@ -94,6 +94,8 @@ Prices live in **Admin → Plans**, not in Dodo, so they can change without touc
 
 1. In Dodo create **one one-time product per paid plan** (Starter, Growth) with **Pay what you want** enabled.
    The minimum you set there must not be above our price; the product's own price is not used.
+   With affiliate coupons the charge can be as low as 10% of the price (90% off), so keep the minimum at or below
+   the lowest discounted price you plan to offer (₹1 is safest), or Dodo refuses the checkout.
 2. Paste each product id (`pdt_…`) into Admin → Plans → the plan → **Dodo Payments product ID** and save.
    A plan without one shows a warning badge and can't be bought online ("This plan can't be bought online yet").
 3. At checkout we send `amount = Admin price × 100` (paise) for that product, so the Admin price is always the

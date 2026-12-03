@@ -200,6 +200,25 @@ Env: `BILLING_ENABLED`, `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY` (`w
 Online checkout is on when `BILLING_ENABLED` is true and both Dodo keys are set; each paid plan also needs its
 Dodo product id in Admin → Plans (otherwise "This plan can't be bought online yet").
 
+#### Affiliate coupons and signup source
+
+- **Admin → Coupons & affiliates** creates a code (typed or generated, e.g. `CW-7K3QX9`) for an affiliate: % off
+  (1–90), optional plans, usage limit (paid orders in total), last valid day, once per customer (default) and a
+  private note. Codes can't be renamed (they are in shared links); coupons are switched off, never deleted.
+- Each coupon has a **signup link** (`/signup?coupon=CODE&utm_source=<affiliate>&utm_medium=affiliate&utm_campaign=<code>`)
+  and a **login link** for existing customers (`/login?…&next=/billing`). The browser remembers `coupon` and
+  `utm_*` from any page for 30 days (last tagged link wins) plus the first external referrer
+  (`lib/attribution.ts`). Signup stores them on the user; an unknown coupon is ignored, never an error.
+- Checkout: the dialog pre-fills the signup coupon (or the remembered one) and prices it with
+  `POST /api/billing/coupon`; `POST /api/billing/checkout {coupon}` checks it again (active, not expired, not
+  used up, plan allowed, not already used by this user) and charges `round(price × (100 − %) / 100)`, at least ₹1.
+  The Payment keeps `couponId`, `couponCode`, `discountPercent` and `listPriceInr`; `amountInr` is the
+  discounted price, so Dodo's amount is checked against what we actually asked for.
+- Usage limits count PAID orders. Two checkouts started at the same moment can both be paid and go one over the
+  limit: a customer who paid is never refused.
+- Admin → Users → user → **Source**: UTM source/medium/campaign/term/content, referrer and signup coupon.
+  Coupon list: signups, paid orders and revenue (before tax) per coupon; **Uses** lists the orders and signups.
+
 ### 3.8 Boss Mode
 
 Owner numbers (Agent Config) message the agent: `stats`, `info: …`, `product: …`, `faq: q | a`, `leads`, `appointments`, `pause`, `resume`, or plain language.
@@ -327,6 +346,8 @@ Conversation 1─* Message           (one conversation per channel + contact)
 
 **GoogleConnection** (1 per user) — `encryptedCredentials?, clientIdHint?, encryptedRefreshToken?, email?, scopes text[], status, settings JSON (calendarId), lastError?, connectedAt?`.
 
+**Coupon** — affiliate discount: `code (unique, uppercase), percentOff (1–90), affiliateName, note?, active, maxRedemptions?, expiresAt?, plans Plan[] (empty = all paid), oncePerUser, createdById?`. Users point to it with `signupCouponId`; payments with `couponId` (+ `couponCode`, `discountPercent`, `listPriceInr`). Users also keep `utmSource/Medium/Campaign/Term/Content` and `signupReferrer`.
+
 **AgentSheet** — `userId, spreadsheetId, tab?, name, description, purpose (LEADS|LOOKUP), title, createdAt`. Unique (userId, name).
 
 **WhatsAppTemplate** — `userId, channelId, metaId?, name, language, category, status (APPROVED|PENDING|REJECTED|PAUSED|DISABLED), header?, body, footer?, variables (count of values needed), components JSON (Meta definition), useInAi, aiHint, syncedAt, createdAt, updatedAt`. Unique (channelId, name, language).
@@ -386,11 +407,11 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 | Inbox     | `GET conversations`, `GET conversations/:id/messages`, `POST conversations/:id/reply`, `POST conversations/:id/template`, `POST conversations/start`                                                                 |
 | Other     | `GET/PATCH appointments`, `GET leads`, `GET learning`, `DELETE learning/:id`, `GET logs`                                                                                                                             |
 | Google    | `GET/DELETE integrations/google`, `PUT …/credentials`, `POST …/connect`, `GET …/callback`, `PUT …/settings`, `GET/POST/DELETE sheets`, `GET sheets/:id/preview`                                                      |
-| Billing   | `GET billing`, `POST billing/checkout`, `GET billing/orders/:orderId`                                                                                                                                                |
+| Billing   | `GET billing`, `POST billing/coupon`, `POST billing/checkout`, `GET billing/orders/:orderId`                                                                                                                         |
 
-**Public** `/api/public`: `GET plans`, `POST contact`.
+**Public** `/api/public`: `GET plans` (incl. `billingEnabled`), `GET coupons/:code`, `POST contact`.
 
-**Admin** `/api/admin` (ADMIN only): `GET overview`, `GET users`, `GET/PATCH/DELETE users/:id` (plan, status, role, extend trial, approve, impersonate), `GET/POST/PUT/DELETE skills`, `GET plans`, `PUT plans/:id` (incl. `dodoProductId`), `DELETE plans/:id` (reset), `POST payments/:orderId/apply-review`, `GET/PUT/DELETE flags/:key`, `GET audit`, `GET/PATCH integration-requests`, `GET contact-messages`.
+**Admin** `/api/admin` (ADMIN only): `GET overview`, `GET users`, `GET/PATCH/DELETE users/:id` (plan, status, role, extend trial, approve, impersonate), `GET/POST/PUT/DELETE skills`, `GET plans`, `PUT plans/:id` (incl. `dodoProductId`), `DELETE plans/:id` (reset), `POST payments/:orderId/apply-review`, `GET/PUT/DELETE flags/:key`, `GET audit`, `GET/PATCH integration-requests`, `GET contact-messages`, `GET/POST coupons`, `PATCH coupons/:id`, `GET coupons/:id/uses`.
 
 **Webhooks** `/webhooks`: `POST telegram/:channelId`, `GET|POST whatsapp/:channelId`, `POST dodo`.
 

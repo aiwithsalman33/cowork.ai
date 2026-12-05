@@ -154,6 +154,11 @@ function Bubble({ m }: { m: MessageDTO }) {
             ))}
           </div>
         ) : null}
+        {out && m.status === 'FAILED' && m.error && (
+          <div className="mt-1.5 rounded-lg bg-red-50 px-2 py-1 text-[11px] leading-snug text-red-700">
+            {m.error}
+          </div>
+        )}
         <div
           className={cn(
             'mt-0.5 flex items-center justify-end gap-1 text-[10.5px]',

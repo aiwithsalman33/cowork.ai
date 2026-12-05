@@ -19,26 +19,70 @@ export interface CloudConfig {
 
 const graph = (path: string) => `https://graph.facebook.com/${env.WA_GRAPH_VERSION}/${path}`;
 
-export class CloudApiError extends Error {}
+export class CloudApiError extends Error {
+  constructor(
+    message: string,
+    /** HTTP status from Meta (0 = network error / timeout) */
+    public status = 0,
+    /** Meta error code, e.g. 131030 */
+    public code?: number,
+  ) {
+    super(message);
+  }
+  /** Worth trying again later: Meta is down or rate-limiting, or the network failed. */
+  get retryable() {
+    return (
+      this.status === 0 ||
+      this.status === 429 ||
+      this.status >= 500 ||
+      this.code === 130429 ||
+      this.code === 131016
+    );
+  }
+}
+
+/** Plain-language explanation for the Meta errors owners hit most. */
+export function cloudErrorHint(code: number | undefined, message: string): string | null {
+  if (code === 131030 || /not in allowed list/i.test(message))
+    return 'This number is a Meta test number: it can only message phone numbers added under “To” in Meta → WhatsApp → API Setup. Add the customer’s number there, or add your real business number to go live.';
+  if (code === 190 || /access token|session has expired/i.test(message))
+    return 'The access token is invalid or expired. Create a permanent System User token in Meta Business Settings and add the number again.';
+  if (code === 10 || code === 200 || code === 100 || /permission/i.test(message))
+    return 'The token is missing permissions or the ID is wrong. The token needs whatsapp_business_messaging and whatsapp_business_management, and the Business Account ID must be the WhatsApp Business Account ID (not the App ID or phone number ID).';
+  if (code === 131047 || /re-engagement|24 hours/i.test(message))
+    return 'More than 24 hours since the customer’s last message: only approved templates can be sent.';
+  if (code === 133010 || /not registered/i.test(message))
+    return 'The phone number isn’t registered for the Cloud API yet. Register it in Meta → WhatsApp → API Setup.';
+  if (code === 131042 || /payment/i.test(message))
+    return 'Meta reports a billing problem on the WhatsApp Business Account. Add a payment method in Meta Business Settings.';
+  return null;
+}
 
 async function graphFetch<T>(
   cfg: CloudConfig,
   path: string,
   init: { method: 'GET' | 'POST'; body?: unknown },
 ): Promise<T> {
-  const res = await fetch(graph(path), {
-    method: init.method,
-    headers: { authorization: `Bearer ${cfg.accessToken}`, 'content-type': 'application/json' },
-    ...(init.body ? { body: JSON.stringify(init.body) } : {}),
-    signal: AbortSignal.timeout(15_000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(graph(path), {
+      method: init.method,
+      headers: { authorization: `Bearer ${cfg.accessToken}`, 'content-type': 'application/json' },
+      ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (err) {
+    throw new CloudApiError(`Could not reach WhatsApp (${(err as Error).message})`, 0);
+  }
   const data = (await res.json().catch(() => ({}))) as T & {
     error?: { message?: string; code?: number; error_user_msg?: string; error_data?: { details?: string } };
   };
   if (!res.ok) {
     const e = data.error;
     const parts = [e?.message, e?.error_user_msg, e?.error_data?.details].filter(Boolean);
-    throw new CloudApiError([...new Set(parts)].join(' — ') || `WhatsApp Cloud API error (${res.status})`);
+    const msg = [...new Set(parts)].join(' — ') || `WhatsApp Cloud API error (${res.status})`;
+    const hint = cloudErrorHint(e?.code, msg);
+    throw new CloudApiError(hint ? `${hint} (Meta: ${msg})` : msg, res.status, e?.code);
   }
   return data;
 }

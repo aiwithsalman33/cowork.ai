@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encrypt, hmacSha256Hex } from '../src/lib/crypto.js';
+import { CloudApiError } from '../src/channels/whatsapp-cloud.js';
 import { call, getApp, prisma, signup, type Session } from './helpers.js';
 
 const APP_SECRET = 'app-secret-0123456789';
@@ -7,10 +8,12 @@ const PHONE_ID = '1112223334';
 const WABA = '5556667778';
 let calls: { method: string; url: string; body: Record<string, unknown> }[] = [];
 let subscribeFails = false;
+let sendError: { status: number; code: number; message: string } | null = null;
 
 beforeEach(() => {
   calls = [];
   subscribeFails = false;
+  sendError = null;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     const method = init?.method ?? 'GET';
@@ -27,7 +30,11 @@ beforeEach(() => {
       return subscribeFails
         ? json({ error: { message: 'Unsupported post request' } }, 400)
         : json({ success: true });
-    if (url.includes(`/${PHONE_ID}/messages`)) return json({ messages: [{ id: 'wamid.OUT1' }] });
+    if (url.includes(`/${PHONE_ID}/messages`)) {
+      if (sendError && body.type === 'text')
+        return json({ error: { message: sendError.message, code: sendError.code } }, sendError.status);
+      return json({ messages: [{ id: 'wamid.OUT1' }] });
+    }
     if (url.includes(`/${PHONE_ID}?fields=`))
       return json({ id: PHONE_ID, display_phone_number: '+91 98000 11111', verified_name: 'Green Leaf' });
     return json({ error: `unmocked ${url}` }, 500);
@@ -157,5 +164,49 @@ describe('WhatsApp Business API: anyone can message first', () => {
     const res = await call(s, 'POST', `/api/channels/${channelId}/reconnect`);
     expect(res.statusCode).toBe(200);
     expect(calls.some((c) => c.url.includes(`/${WABA}/subscribed_apps`))).toBe(true);
+  });
+});
+
+describe('WhatsApp Business API: failed sends', () => {
+  it('a rejected send gives one failed reply with a plain reason: no duplicate AI replies, no fallback', async () => {
+    const s = await growthTenant();
+    const channelId = (await connect(s)).json().channel.id;
+    sendError = { status: 400, code: 131030, message: 'Recipient phone number not in allowed list' };
+    await postWebhook(channelId, textFrom('919812340000', 'wamid.IN9', 'Hi'));
+    const out = await prisma.message.findMany({ where: { userId: s.userId, direction: 'OUT' } });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ status: 'FAILED' });
+    expect(out[0]!.error).toMatch(/test number/);
+    const inbound = await prisma.message.findFirstOrThrow({ where: { userId: s.userId, direction: 'IN' } });
+    expect(inbound.status).toBe('FAILED');
+  });
+
+  it('only temporary Meta errors are retryable', () => {
+    expect(new CloudApiError('x', 500).retryable).toBe(true);
+    expect(new CloudApiError('x', 429).retryable).toBe(true);
+    expect(new CloudApiError('x', 0).retryable).toBe(true);
+    expect(new CloudApiError('x', 400, 131030).retryable).toBe(false);
+    expect(new CloudApiError('x', 401, 190).retryable).toBe(false);
+  });
+
+  it('template sync with a wrong account ID explains which ID to use', async () => {
+    const s = await growthTenant();
+    const channelId = (await connect(s)).json().channel.id;
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: "Unsupported get request. Object with ID '1667855908214215' does not exist",
+              code: 100,
+            },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const res = await call(s, 'POST', `/api/channels/${channelId}/templates/sync`, {});
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatch(/WhatsApp Business Account ID/);
   });
 });

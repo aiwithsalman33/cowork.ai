@@ -11,6 +11,7 @@ import {
   unsupportedReason,
 } from '../channels/template-fields.js';
 import * as cloud from '../channels/whatsapp-cloud.js';
+import { TelegramError } from '../channels/telegram.js';
 import type { NormalizedInbound } from '../channels/telegram.js';
 import { enqueueInbound, enqueueSummarize } from '../queue/index.js';
 import { resolveModels } from '../agent/keys.js';
@@ -421,7 +422,11 @@ export async function processInbound(messageId: string, attempt = 0): Promise<vo
       await finish('SKIPPED', err.reason);
       return;
     }
-    const retryable = err instanceof LLMError ? err.retryable : true;
+    // A channel refusing the message (bad token, test-number allow list, 24 h window…) won't be fixed
+    // by asking the AI again: retrying would only send duplicate replies and spend AI credit.
+    const sendRejected =
+      (err instanceof cloud.CloudApiError && !err.retryable) || err instanceof TelegramError;
+    const retryable = sendRejected ? false : err instanceof LLMError ? err.retryable : true;
     const message = scrubSecrets(err instanceof Error ? err.message : String(err));
     logger.warn({ err: message, messageId, attempt }, 'inbound processing failed');
     if (retryable && attempt < MAX_ATTEMPTS - 1) {
@@ -433,7 +438,7 @@ export async function processInbound(messageId: string, attempt = 0): Promise<vo
       where: { replyToId: msg.id, status: 'SENT' },
       select: { id: true },
     });
-    if (!replied) {
+    if (!replied && !sendRejected) {
       await recordOutbound({
         channel,
         conversationId: conversation.id,

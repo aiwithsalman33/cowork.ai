@@ -109,7 +109,12 @@ export async function templateRoutes(app: FastifyInstance) {
       try {
         remote = await cloud.listTemplates(cfg);
       } catch (err) {
-        throw badRequest(`Meta: ${(err as Error).message}`);
+        const m = (err as Error).message;
+        throw badRequest(
+          /does not exist|missing permissions|Unsupported get request/i.test(m) && !m.startsWith('The token')
+            ? `Meta can’t find that WhatsApp Business Account. Use “Change account ID” and paste the WhatsApp Business Account ID from Meta → WhatsApp → API Setup (not the App ID or phone number ID). (Meta: ${m})`
+            : m,
+        );
       }
       // saved only once Meta accepted it, so a wrong id is never kept
       if (businessAccountId)

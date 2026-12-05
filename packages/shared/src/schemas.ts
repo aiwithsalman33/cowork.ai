@@ -209,11 +209,11 @@ export const whatsappCloudChannelSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{6,30}$/),
+  /** required: we subscribe the app to this account so customer messages reach the webhook */
   businessAccountId: z
     .string()
     .trim()
-    .regex(/^\d{6,30}$/)
-    .optional(),
+    .regex(/^\d{6,30}$/, 'Paste the WhatsApp Business Account ID (digits only)'),
   accessToken: z.string().trim().min(20).max(1000),
   appSecret: z.string().trim().min(16).max(200),
   displayPhone: z.string().trim().max(30).optional(),

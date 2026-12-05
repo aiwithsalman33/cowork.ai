@@ -655,6 +655,7 @@ describe('plan limits', () => {
     const s = await signup();
     const res = await call(s, 'POST', '/api/channels/whatsapp-cloud', {
       phoneNumberId: '1234567',
+      businessAccountId: '7654321',
       accessToken: 'EAAG'.padEnd(30, 'x'),
       appSecret: 'secret-secret-secret',
     });

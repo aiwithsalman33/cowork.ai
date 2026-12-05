@@ -81,7 +81,14 @@ export async function webhookRoutes(app: FastifyInstance) {
     if (!verifySignature(cfg.appSecret, req.rawBody, typeof sig === 'string' ? sig : undefined)) {
       return reply.code(401).send({ error: 'invalid signature' });
     }
-    for (const msg of parseWebhook(req.body, cfg.phoneNumberId)) await ingestInbound(channel, msg);
+    const inbound = parseWebhook(req.body, cfg.phoneNumberId);
+    // a real customer message proves the webhook works, even if Meta's verify call came earlier
+    if (inbound.length && channel.status !== 'CONNECTED')
+      await prisma.channel.update({
+        where: { id: channel.id },
+        data: { status: 'CONNECTED', connectedAt: channel.connectedAt ?? new Date(), lastError: null },
+      });
+    for (const msg of inbound) await ingestInbound(channel, msg);
     for (const f of parseFailures(req.body, cfg.phoneNumberId)) await markUndelivered(channel, f.id, f.error);
     return { ok: true };
   });

@@ -13,7 +13,7 @@ import { toChannelDTO, webhookUrlFor } from '../services/dto.js';
 import * as telegram from '../channels/telegram.js';
 import * as cloud from '../channels/whatsapp-cloud.js';
 import * as baileys from '../channels/baileys.js';
-import { telegramToken } from '../channels/index.js';
+import { cloudConfig, telegramToken } from '../channels/index.js';
 
 const idParam = z.object({ id: z.string().min(1) });
 
@@ -119,6 +119,15 @@ export async function channelRoutes(app: FastifyInstance) {
       } catch (err) {
         throw badRequest(`Meta rejected these credentials: ${(err as Error).message}`);
       }
+      // Without this subscription Meta never sends customer messages to our webhook,
+      // so customers who message the number first would get no reply.
+      try {
+        await cloud.subscribeApp(input);
+      } catch (err) {
+        throw badRequest(
+          `Meta did not let us receive messages for this WhatsApp Business Account: ${(err as Error).message}. Check the Business Account ID, and that the token has the whatsapp_business_management and whatsapp_business_messaging permissions.`,
+        );
+      }
       const display = info.display_phone_number ?? input.displayPhone ?? input.phoneNumberId;
       const channel = await req.db.channel.create({
         data: {
@@ -164,6 +173,24 @@ export async function channelRoutes(app: FastifyInstance) {
     if (!channel) throw notFound('Channel not found');
     if (channel.type === 'WHATSAPP_QR') {
       await baileys.startSession(channel.id, u.id);
+    } else if (channel.type === 'WHATSAPP_CLOUD') {
+      // re-check the token and re-subscribe the app so customer messages are delivered again
+      try {
+        const cfg = cloudConfig(channel);
+        await cloud.verifyCredentials(cfg);
+        if (!cfg.businessAccountId)
+          throw new Error('Add the WhatsApp Business Account ID (remove and add the number again)');
+        await cloud.subscribeApp(cfg);
+        await req.db.channel.update({
+          where: { id },
+          data: { lastError: null, ...(channel.connectedAt ? { status: 'CONNECTED' } : {}) },
+        });
+      } catch (err) {
+        await req.db.channel.update({
+          where: { id },
+          data: { status: 'ERROR', lastError: (err as Error).message },
+        });
+      }
     } else if (channel.type === 'TELEGRAM') {
       try {
         await telegram.setWebhook(telegramToken(channel), webhookUrlFor(channel)!, channel.webhookSecret);

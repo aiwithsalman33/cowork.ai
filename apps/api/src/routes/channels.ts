@@ -124,9 +124,34 @@ export async function channelRoutes(app: FastifyInstance) {
       try {
         await cloud.subscribeApp(input);
       } catch (err) {
-        throw badRequest(
-          `Meta did not let us receive messages for this WhatsApp Business Account: ${(err as Error).message}. Check the Business Account ID, and that the token has the whatsapp_business_management and whatsapp_business_messaging permissions.`,
-        );
+        // Ask Meta what the token can actually do, so the owner sees the real reason.
+        const token = await cloud.inspectToken(input).catch(() => null);
+        // the token manages exactly one account and the typed ID isn't it: use the right one
+        const only = token?.manageableWabas.length === 1 ? token.manageableWabas[0]! : null;
+        let fixed = false;
+        if (only && only !== input.businessAccountId) {
+          try {
+            await cloud.subscribeApp({ ...input, businessAccountId: only });
+            input.businessAccountId = only;
+            fixed = true;
+          } catch {
+            /* fall through to the explanation */
+          }
+        }
+        if (!fixed)
+          throw badRequest(
+            token
+              ? `Meta did not let us receive messages: ${cloud.explainSubscribeFailure(token, input.businessAccountId)}`
+              : `Meta did not let us receive messages for this WhatsApp Business Account: ${(err as Error).message}`,
+            token
+              ? {
+                  tokenScopes: token.scopes,
+                  manageableAccounts: token.manageableWabas,
+                  appId: token.appId,
+                  tokenType: token.type,
+                }
+              : undefined,
+          );
       }
       const display = info.display_phone_number ?? input.displayPhone ?? input.phoneNumberId;
       const channel = await req.db.channel.create({

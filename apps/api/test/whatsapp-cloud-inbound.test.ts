@@ -64,13 +64,20 @@ async function growthTenant(): Promise<Session> {
   return s;
 }
 
-const connect = (s: Session, extra: Record<string, unknown> = {}) =>
-  call(s, 'POST', '/api/channels/whatsapp-cloud', {
-    phoneNumberId: PHONE_ID,
-    businessAccountId: WABA,
-    accessToken: 'EAAG'.padEnd(40, 'x'),
-    appSecret: APP_SECRET,
-    ...extra,
+const connect = async (s: Session, extra: Record<string, unknown> = {}) =>
+  (await getApp()).inject({
+    method: 'POST',
+    url: '/api/channels/whatsapp-cloud',
+    cookies: s.cookies,
+    headers: { 'x-csrf-token': s.csrf },
+    remoteAddress: `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
+    payload: {
+      phoneNumberId: PHONE_ID,
+      businessAccountId: WABA,
+      accessToken: 'EAAG'.padEnd(40, 'x'),
+      appSecret: APP_SECRET,
+      ...extra,
+    },
   });
 
 async function postWebhook(channelId: string, payload: unknown, secret = APP_SECRET) {
@@ -208,5 +215,71 @@ describe('WhatsApp Business API: failed sends', () => {
     const res = await call(s, 'POST', `/api/channels/${channelId}/templates/sync`, {});
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toMatch(/WhatsApp Business Account ID/);
+  });
+});
+
+describe('WhatsApp Business API: token diagnosis when subscribing fails', () => {
+  function stub(debug: Record<string, unknown>, goodWaba: string | null) {
+    vi.restoreAllMocks();
+    calls = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      calls.push({ method: init?.method ?? 'GET', url, body: {} });
+      const json = (o: unknown, status = 200) =>
+        new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+      if (url.includes('/debug_token')) return json({ data: debug });
+      const m = url.match(/\/(\d+)\/subscribed_apps/);
+      if (m)
+        return m[1] === goodWaba
+          ? json({ success: true })
+          : json({ error: { message: 'Unsupported post request. Object does not exist', code: 100 } }, 400);
+      if (url.includes(`/${PHONE_ID}?fields=`))
+        return json({ id: PHONE_ID, display_phone_number: '+91 98000 11111' });
+      return json({ error: 'unmocked' }, 500);
+    });
+  }
+  const scopes = ['whatsapp_business_management', 'whatsapp_business_messaging'];
+
+  it('uses the one account the token can manage when the typed ID is wrong', async () => {
+    const s = await growthTenant();
+    stub(
+      {
+        is_valid: true,
+        scopes,
+        granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: ['9998887776'] }],
+      },
+      '9998887776',
+    );
+    const res = await connect(s);
+    expect(res.statusCode, res.body).toBe(201);
+    const ch = await prisma.channel.findFirstOrThrow({ where: { userId: s.userId } });
+    const { decryptJson } = await import('../src/lib/crypto.js');
+    expect(decryptJson<{ businessAccountId: string }>(ch.encryptedConfig)!.businessAccountId).toBe(
+      '9998887776',
+    );
+  });
+
+  it('names the missing permission', async () => {
+    const s = await growthTenant();
+    stub({ is_valid: true, scopes: ['whatsapp_business_messaging'], granular_scopes: [] }, null);
+    const res = await connect(s);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatch(/missing the whatsapp_business_management permission/);
+  });
+
+  it('explains when no WhatsApp account is assigned to the token', async () => {
+    const s = await growthTenant();
+    stub(
+      {
+        is_valid: true,
+        scopes,
+        granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: [] }],
+      },
+      null,
+    );
+    const res = await connect(s);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatch(/no WhatsApp Business Account is assigned/);
+    expect(res.json().details.tokenScopes).toEqual(scopes);
   });
 });

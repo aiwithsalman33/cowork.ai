@@ -401,3 +401,56 @@ export function parseFailures(body: unknown, expectedPhoneNumberId: string): { i
     }
   return out;
 }
+
+export interface TokenInfo {
+  valid: boolean;
+  appId: string | null;
+  type: string | null;
+  expiresAt: number | null;
+  scopes: string[];
+  /** WhatsApp Business Account IDs this token may manage (whatsapp_business_management targets) */
+  manageableWabas: string[];
+  /** WABA IDs this token may send messages for (whatsapp_business_messaging targets) */
+  messagingWabas: string[];
+}
+
+/** Asks Meta what this token can do (GET /debug_token, inspecting the token with itself). */
+export async function inspectToken(cfg: CloudConfig): Promise<TokenInfo> {
+  const d = await graphFetch<{
+    data?: {
+      is_valid?: boolean;
+      app_id?: string;
+      type?: string;
+      expires_at?: number;
+      scopes?: string[];
+      granular_scopes?: { scope: string; target_ids?: string[] }[];
+    };
+  }>(cfg, `debug_token?input_token=${encodeURIComponent(cfg.accessToken)}`, { method: 'GET' });
+  const data = d.data ?? {};
+  const targets = (scope: string) => data.granular_scopes?.find((g) => g.scope === scope)?.target_ids ?? [];
+  return {
+    valid: !!data.is_valid,
+    appId: data.app_id ?? null,
+    type: data.type ?? null,
+    expiresAt: data.expires_at || null,
+    scopes: data.scopes ?? [],
+    manageableWabas: targets('whatsapp_business_management'),
+    messagingWabas: targets('whatsapp_business_messaging'),
+  };
+}
+
+/** A plain explanation of why subscribing failed, from what the token can actually do. */
+export function explainSubscribeFailure(info: TokenInfo, wabaId: string): string {
+  if (!info.valid)
+    return 'Meta says this access token is not valid (expired or revoked). Generate a new one.';
+  const missing = ['whatsapp_business_management', 'whatsapp_business_messaging'].filter(
+    (s) => !info.scopes.includes(s),
+  );
+  if (missing.length)
+    return `The token is missing the ${missing.join(' and ')} permission${missing.length > 1 ? 's' : ''}. Generate a new System User token and tick ${missing.join(' and ')}.`;
+  if (info.manageableWabas.length && !info.manageableWabas.includes(wabaId))
+    return `The token can manage WhatsApp Business Account ${info.manageableWabas.join(', ')}, but not ${wabaId}. Use ${info.manageableWabas.length === 1 ? 'that ID' : 'one of those IDs'}, or give the system user access to ${wabaId} (Business Settings → System users → Add assets → WhatsApp accounts → Full control) and generate a new token.`;
+  if (!info.manageableWabas.length)
+    return `The token has the right permissions but no WhatsApp Business Account is assigned to it. In Business Settings → System users, add the WhatsApp account ${wabaId} as an asset with Full control, then generate a new token.`;
+  return `Meta refused even though the token can manage ${wabaId}. Check that app ${info.appId ?? ''} is the app the phone number was set up in (WhatsApp → API Setup).`;
+}

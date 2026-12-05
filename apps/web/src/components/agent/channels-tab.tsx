@@ -175,7 +175,7 @@ function WhatsAppCard({ baileysEnabled, onQr }: { baileysEnabled: boolean; onQr:
     () =>
       post<{ channel: ChannelDTO }>('/channels/whatsapp-cloud', {
         ...form,
-        businessAccountId: form.businessAccountId || undefined,
+        businessAccountId: form.businessAccountId.trim(),
       }),
     {
       success: 'Credentials verified with Meta',
@@ -199,15 +199,21 @@ function WhatsAppCard({ baileysEnabled, onQr }: { baileysEnabled: boolean; onQr:
         {created ? (
           <div className="space-y-3">
             <div className="flex items-center gap-2 rounded-lg bg-success/10 p-3 text-sm text-success">
-              <CheckCircle2 className="h-4 w-4" /> Number added. Finish the webhook in Meta:
+              <CheckCircle2 className="h-4 w-4" /> Number added and subscribed. One last step in Meta:
             </div>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
               <li>Meta App Dashboard → WhatsApp → Configuration → Webhook → Edit</li>
               <li>Paste the Callback URL and Verify token below, then Verify and save</li>
               <li>
-                Under Webhook fields, subscribe to <code>messages</code>
+                Under Webhook fields, press Subscribe next to <code>messages</code>
               </li>
+              <li>Send “hi” to your business number from any phone. The agent replies.</li>
             </ol>
+            <p className="rounded-lg bg-surface-muted p-3 text-xs text-muted-foreground">
+              Anyone can message your business number first: no opt-in or template is needed. The agent can
+              reply freely for 24 hours after each customer message; after that, WhatsApp only allows approved
+              templates.
+            </p>
             <CopyField label="Callback URL" value={created.webhookUrl ?? ''} />
             <CopyField label="Verify token" value={created.verifyToken ?? ''} />
             <Button variant="outline" onClick={() => setCreated(null)}>
@@ -277,7 +283,8 @@ function WhatsAppCard({ baileysEnabled, onQr }: { baileysEnabled: boolean; onQr:
               >
                 Meta for Developers
               </a>{' '}
-              → your app → WhatsApp → API Setup. Use a permanent System User token.
+              → your app → WhatsApp → API Setup. Use a permanent System User token with the
+              whatsapp_business_messaging and whatsapp_business_management permissions.
             </p>
             <Field label="Phone number ID">
               <Input
@@ -286,7 +293,10 @@ function WhatsAppCard({ baileysEnabled, onQr }: { baileysEnabled: boolean; onQr:
                 className="font-mono"
               />
             </Field>
-            <Field label="WhatsApp Business Account ID (optional)">
+            <Field
+              label="WhatsApp Business Account ID"
+              hint="API Setup page, under the phone number. Needed so customer messages reach your agent."
+            >
               <Input
                 value={form.businessAccountId}
                 onChange={(e) => setForm({ ...form, businessAccountId: e.target.value })}
@@ -315,7 +325,9 @@ function WhatsAppCard({ baileysEnabled, onQr }: { baileysEnabled: boolean; onQr:
               <Button
                 onClick={() => createCloud.mutate(undefined)}
                 loading={createCloud.isPending}
-                disabled={!form.phoneNumberId || !form.accessToken || !form.appSecret}
+                disabled={
+                  !form.phoneNumberId || !form.businessAccountId || !form.accessToken || !form.appSecret
+                }
               >
                 <BadgeCheck /> Verify & connect
               </Button>
@@ -425,14 +437,19 @@ export function ChannelsTab() {
                       </Button>
                     </>
                   )}
-                  {c.type !== 'WHATSAPP_CLOUD' && c.status !== 'CONNECTED' && (
+                  {(c.type === 'WHATSAPP_CLOUD' || c.status !== 'CONNECTED') && (
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() => reconnect.mutate(c)}
                       loading={reconnect.isPending && reconnect.variables?.id === c.id}
+                      title={
+                        c.type === 'WHATSAPP_CLOUD'
+                          ? 'Re-checks the token and makes Meta send customer messages here'
+                          : undefined
+                      }
                     >
-                      <RefreshCw /> Reconnect
+                      <RefreshCw /> {c.type === 'WHATSAPP_CLOUD' ? 'Re-subscribe' : 'Reconnect'}
                     </Button>
                   )}
                   <Button

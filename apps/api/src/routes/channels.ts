@@ -124,34 +124,41 @@ export async function channelRoutes(app: FastifyInstance) {
       try {
         await cloud.subscribeApp(input);
       } catch (err) {
-        // Ask Meta what the token can actually do, so the owner sees the real reason.
+        // Find the account that really owns this phone number among everything the token can see.
         const token = await cloud.inspectToken(input).catch(() => null);
-        // the token manages exactly one account and the typed ID isn't it: use the right one
-        const only = token?.manageableWabas.length === 1 ? token.manageableWabas[0]! : null;
+        const { owner, seen } = await cloud
+          .findWabaForPhone(input, token)
+          .catch(() => ({ owner: null, seen: [] }));
         let fixed = false;
-        if (only && only !== input.businessAccountId) {
+        if (owner && owner.id !== input.businessAccountId) {
           try {
-            await cloud.subscribeApp({ ...input, businessAccountId: only });
-            input.businessAccountId = only;
+            await cloud.subscribeApp({ ...input, businessAccountId: owner.id });
+            input.businessAccountId = owner.id;
             fixed = true;
           } catch {
-            /* fall through to the explanation */
+            /* explained below */
           }
         }
-        if (!fixed)
-          throw badRequest(
-            token
-              ? `Meta did not let us receive messages: ${cloud.explainSubscribeFailure(token, input.businessAccountId)}`
-              : `Meta did not let us receive messages for this WhatsApp Business Account: ${(err as Error).message}`,
-            token
-              ? {
-                  tokenScopes: token.scopes,
-                  manageableAccounts: token.manageableWabas,
-                  appId: token.appId,
-                  tokenType: token.type,
-                }
-              : undefined,
-          );
+        if (!fixed) {
+          const meta = (err as Error).message;
+          const reason = owner
+            ? owner.id === input.businessAccountId
+              ? `The token can see WhatsApp Business Account ${owner.id}${owner.name ? ` (${owner.name})` : ''} and its phone number, but is not allowed to manage it. In Business Settings → System users → your system user → Assigned assets, give this WhatsApp account “Full control” (not just “Partial”), then generate a new token.`
+              : `Your phone number belongs to WhatsApp Business Account ${owner.id}${owner.name ? ` (${owner.name})` : ''}, but the token can't manage it. Give the system user Full control of that account and generate a new token.`
+            : seen.length
+              ? `Phone number ${input.phoneNumberId} is not in WhatsApp Business Account ${input.businessAccountId}. This token can see: ${seen.map((w) => `${w.id}${w.name ? ` (${w.name})` : ''}`).join(', ')}. Check the Phone number ID and the account on Meta → WhatsApp → API Setup.`
+              : token && !token.valid
+                ? 'Meta says this access token is not valid (expired or revoked). Generate a new one.'
+                : `This token cannot see WhatsApp Business Account ${input.businessAccountId} at all. Usually the token was made for a different app or business, or the system user has no access to the WhatsApp account. Generate the token in the same business that owns the number, for the app shown on WhatsApp → API Setup, with the WhatsApp account assigned to the system user.`;
+          throw badRequest(`Meta did not let us receive messages: ${reason}`, {
+            meta,
+            tokenScopes: token?.scopes ?? null,
+            tokenApp: token?.appId ?? null,
+            tokenType: token?.type ?? null,
+            tokenExpires: token?.expiresAt ? new Date(token.expiresAt * 1000).toISOString() : 'never',
+            accountsTheTokenCanSee: seen,
+          });
+        }
       }
       const display = info.display_phone_number ?? input.displayPhone ?? input.phoneNumberId;
       const channel = await req.db.channel.create({

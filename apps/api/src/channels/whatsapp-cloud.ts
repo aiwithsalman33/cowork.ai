@@ -454,3 +454,66 @@ export function explainSubscribeFailure(info: TokenInfo, wabaId: string): string
     return `The token has the right permissions but no WhatsApp Business Account is assigned to it. In Business Settings → System users, add the WhatsApp account ${wabaId} as an asset with Full control, then generate a new token.`;
   return `Meta refused even though the token can manage ${wabaId}. Check that app ${info.appId ?? ''} is the app the phone number was set up in (WhatsApp → API Setup).`;
 }
+
+export interface WabaRef {
+  id: string;
+  name: string | null;
+}
+
+/**
+ * Finds the WhatsApp Business Account that owns `cfg.phoneNumberId` among every account the token
+ * can see: the typed ID, the token's granular-scope targets, and the WABAs of the businesses the
+ * token can reach. Returns the owner (if found) and every account seen, for the error message.
+ */
+export async function findWabaForPhone(
+  cfg: CloudConfig,
+  token: TokenInfo | null,
+): Promise<{ owner: WabaRef | null; seen: WabaRef[] }> {
+  const seen = new Map<string, WabaRef>();
+  const add = (id: string | undefined, name?: string | null) => {
+    if (id && /^\d+$/.test(id) && !seen.has(id)) seen.set(id, { id, name: name ?? null });
+  };
+  add(cfg.businessAccountId);
+  for (const id of [...(token?.manageableWabas ?? []), ...(token?.messagingWabas ?? [])]) add(id);
+  // businesses the token can reach (needs business_management; ignore if not allowed)
+  type Biz = {
+    id: string;
+    owned_whatsapp_business_accounts?: { data?: { id: string; name?: string }[] };
+    client_whatsapp_business_accounts?: { data?: { id: string; name?: string }[] };
+  };
+  const bizList = await graphFetch<{ data?: Biz[] }>(
+    cfg,
+    'me/businesses?fields=id,owned_whatsapp_business_accounts{id,name},client_whatsapp_business_accounts{id,name}&limit=50',
+    { method: 'GET' },
+  ).catch(() => ({ data: [] as Biz[] }));
+  for (const b of bizList.data ?? [])
+    for (const w of [
+      ...(b.owned_whatsapp_business_accounts?.data ?? []),
+      ...(b.client_whatsapp_business_accounts?.data ?? []),
+    ])
+      add(w.id, w.name);
+  // the typed ID may be a business (portfolio) ID: list its accounts too
+  if (cfg.businessAccountId) {
+    const asBiz = await graphFetch<Biz>(
+      cfg,
+      `${cfg.businessAccountId}?fields=owned_whatsapp_business_accounts{id,name},client_whatsapp_business_accounts{id,name}`,
+      { method: 'GET' },
+    ).catch(() => null);
+    for (const w of [
+      ...(asBiz?.owned_whatsapp_business_accounts?.data ?? []),
+      ...(asBiz?.client_whatsapp_business_accounts?.data ?? []),
+    ])
+      add(w.id, w.name);
+  }
+  for (const w of [...seen.values()].slice(0, 25)) {
+    const nums = await graphFetch<{ data?: { id: string }[] }>(
+      cfg,
+      `${w.id}/phone_numbers?fields=id&limit=100`,
+      {
+        method: 'GET',
+      },
+    ).catch(() => null);
+    if (nums?.data?.some((n) => n.id === cfg.phoneNumberId)) return { owner: w, seen: [...seen.values()] };
+  }
+  return { owner: null, seen: [...seen.values()].filter((w) => w.id !== cfg.businessAccountId) };
+}

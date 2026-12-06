@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenCheck, ExternalLink, Eye, Plus, Sheet, Trash2, UserPlus } from 'lucide-react';
+import { GoogleLogo } from '@/components/google-logos';
 import type { AgentSheetDTO, AgentSheetInput, GoogleStatusDTO } from '@cowork/shared';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -191,7 +192,7 @@ export function SheetsTab() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-green-600 text-white">
-                      <Sheet className="h-4 w-4" />
+                      <GoogleLogo name="googlesheets" className="h-5 w-5" />
                     </span>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 font-medium">

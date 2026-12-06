@@ -5,7 +5,7 @@ import {
   UserPlus,
   Workflow,
   CheckCircle2,
-  Flag,
+  Clock,
   IndianRupee,
   Languages,
   Mail,
@@ -14,21 +14,22 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import { BRAND, whatsappLink } from '@cowork/shared';
 import { PricingCards } from '@/components/landing/pricing-cards';
 import { Logo } from '@/components/brand';
+import { GoogleLogo } from '@/components/google-logos';
+import { TelegramLogo, WhatsAppLogo } from '@/components/brand-logos';
 import { Button } from '@/components/ui/button';
 import { LandingNav } from '@/components/landing/nav';
 import { ContactForm } from '@/components/landing/contact-form';
 
 const stats = [
-  ['40+', 'AI skills'],
-  ['7', 'AI providers'],
-  ['15 min', 'setup'],
-  ['24/7', 'availability'],
+  ['24/7', 'Replies, day and night'],
+  ['15 min', 'Typical setup time'],
+  ['40+', 'Ready-made skills'],
+  ['7', 'AI providers supported'],
 ];
 
 const providers = [
@@ -433,12 +434,12 @@ export default function Home() {
               in India
             </span>
             <h1 className="mt-6 font-display text-[44px] font-bold leading-[1.04] tracking-tight text-[#0F1F16] sm:text-6xl">
-              An AI co-worker that answers every WhatsApp and Telegram message.
+              Every customer message answered in seconds.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#5E6E64]">
-              {BRAND.name} replies in seconds, guides customers with menus and buttons, quotes prices from
-              your documents and sheets, books appointments and saves leads, in your customers’ language, day
-              and night.
+              {BRAND.name} is an AI co-worker for WhatsApp and Telegram. It answers questions from your
+              documents and price lists, guides customers with menus and buttons, books appointments and
+              captures leads, in your customers’ language, around the clock.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button
@@ -471,19 +472,38 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ───────── Trust row ───────── */}
+      {/* ───────── Works with ───────── */}
       <section className="border-y bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-12 gap-y-4 px-4 py-8 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-5 px-4 py-9 sm:px-6 md:flex-row md:justify-between">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5E6E64]">
+            Works with the tools you already use
+          </p>
+          <ul className="flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
+            {[
+              { name: 'WhatsApp', logo: <WhatsAppLogo className="h-7 w-7" /> },
+              { name: 'Telegram', logo: <TelegramLogo className="h-7 w-7" /> },
+              { name: 'Sheets', logo: <GoogleLogo name="googlesheets" className="h-7 w-7" /> },
+              { name: 'Calendar', logo: <GoogleLogo name="googlecalendar" className="h-7 w-7" /> },
+              { name: 'Gmail', logo: <GoogleLogo name="gmail" className="h-7 w-7" /> },
+              { name: 'Drive', logo: <GoogleLogo name="googledrive" className="h-7 w-7" /> },
+            ].map((t) => (
+              <li key={t.name} className="flex items-center gap-2 text-sm font-semibold text-[#0F1F16]">
+                {t.logo} {t.name}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* ───────── Numbers ───────── */}
+      <section className="bg-[#F7FAF8]">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 pt-16 sm:px-6 md:grid-cols-4">
           {stats.map(([v, l]) => (
-            <div key={l} className="flex items-baseline gap-2">
-              <span className="font-display text-3xl font-bold text-[#0F1F16]">{v}</span>
-              <span className="text-xs font-semibold uppercase tracking-widest text-[#5E6E64]">{l}</span>
+            <div key={l} className="rounded-2xl border border-[#E6EEE9] bg-white px-6 py-5 text-center">
+              <div className="font-display text-3xl font-bold text-primary">{v}</div>
+              <div className="mt-1 text-sm text-[#5E6E64]">{l}</div>
             </div>
           ))}
-          <span className="hidden h-8 w-px bg-border md:block" aria-hidden />
-          <span className="flex items-center gap-2 text-sm text-[#5E6E64]">
-            <ShieldCheck className="h-4 w-4 text-primary" /> Official WhatsApp Business API · Telegram Bot API
-          </span>
         </div>
       </section>
 
@@ -542,118 +562,127 @@ export default function Home() {
       </section>
 
       {/* ───────── Providers ───────── */}
-      <section className="border-y bg-card py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionTitle
-            title="Bring your own AI. We support them all."
-            sub="Use your own API key from any major provider. You control the model, the cost and the data."
-          />
-          <div className="mt-12 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <section className="bg-white py-24">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr]">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              Bring your own AI
+            </span>
+            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#0F1F16] sm:text-4xl">
+              Your model, your key, your costs.
+            </h2>
+            <p className="mt-4 text-[16px] leading-relaxed text-[#5E6E64]">
+              Connect an API key from the provider you trust. You pay them directly at their price, with no
+              markup from us, and you can switch models any time. Add a fallback model so replies keep flowing
+              if one provider is busy.
+            </p>
+            <p className="mt-4 text-sm text-[#5E6E64]">
+              New to AI keys?{' '}
+              <span className="font-semibold text-primary">Groq and Google Gemini have free tiers</span> that
+              are perfect to start.
+            </p>
+          </div>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {providers.map((p) => (
-              <div
+              <li
                 key={p.name}
-                className="flex flex-col items-center rounded-2xl border bg-background p-5 text-center"
+                className="flex items-center gap-3 rounded-2xl border border-[#E6EEE9] bg-[#F7FAF8] p-4"
               >
                 <span
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl font-display text-lg font-bold text-white ${p.color}`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-base font-bold text-white ${p.color}`}
                 >
                   {p.name[0]}
                 </span>
-                <div className="mt-3 text-sm font-semibold">{p.name}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">{p.models}</div>
-              </div>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-[#0F1F16]">{p.name}</span>
+                  <span className="block truncate text-xs text-[#5E6E64]">{p.models}</span>
+                </span>
+              </li>
             ))}
-          </div>
-          <p className="mt-8 text-center text-sm text-muted-foreground">
-            No API key yet?{' '}
-            <span className="font-medium text-primary">Groq and Google Gemini offer free tiers</span> —
-            perfect to start.
-          </p>
+          </ul>
         </div>
       </section>
 
       {/* ───────── Use cases ───────── */}
-      <section id="use-cases" className="scroll-mt-20 py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+      <section id="use-cases" className="scroll-mt-20 border-y bg-[#F7FAF8] py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionTitle
-            title="See it working for YOUR business"
-            sub="Real problems, real conversations. Find your industry."
+            title="Built for businesses that live on chat"
+            sub="See how CoWork handles real conversations in your industry."
           />
-          <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {industries.map((ind) => (
-              <div
+              <article
                 key={ind.name}
-                className={`overflow-hidden rounded-2xl border bg-gradient-to-b ${ind.tint}`}
+                className="flex flex-col overflow-hidden rounded-3xl border border-[#E6EEE9] bg-white"
               >
                 <div className="p-6">
-                  <h3 className="flex items-center gap-2.5 font-display text-lg font-semibold">
-                    <span className="text-2xl">{ind.emoji}</span> {ind.name}
+                  <h3 className="flex items-center gap-3 font-display text-lg font-semibold text-[#0F1F16]">
+                    <span
+                      className="flex h-10 w-10 items-center justify-center rounded-full bg-[#ECFDF3] text-xl"
+                      aria-hidden
+                    >
+                      {ind.emoji}
+                    </span>
+                    {ind.name}
                   </h3>
-                  <ul className="mt-4 space-y-1.5 text-sm">
-                    {ind.pains.map((p) => (
-                      <li
-                        key={p}
-                        className="flex items-center gap-2 text-muted-foreground line-through decoration-red-400/70"
-                      >
-                        <X className="h-3.5 w-3.5 shrink-0 text-red-500" /> {p}
-                      </li>
-                    ))}
+                  <ul className="mt-4 grid gap-1.5 text-sm">
                     {ind.gains.map((g) => (
-                      <li key={g} className="flex items-center gap-2 font-medium">
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" /> {g}
+                      <li key={g} className="flex items-center gap-2 text-[#0F1F16]">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" /> {g}
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className="space-y-2 border-t bg-background/70 p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                    Live demo
-                  </p>
-                  {ind.chat.map(([who, text], i) => (
+                <div className="mt-auto space-y-2 bg-[#efeae2] p-4">
+                  {ind.chat.slice(0, 3).map(([who, text], i) => (
                     <Bubble key={i} me={who === 'me'}>
                       {text}
                     </Bubble>
                   ))}
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ───────── Made in India ───────── */}
-      <section className="border-y border-green-200/70 bg-green-50/60 py-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+      {/* ───────── Why CoWork ───────── */}
+      <section className="bg-white py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionTitle
-            pill={
-              <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-green-300 bg-card px-4 py-1 text-sm font-semibold text-green-800">
-                <Flag className="h-3.5 w-3.5" /> Built in India · for Indian businesses
-              </span>
-            }
-            title="Indian SaaS, Indian pricing"
+            title="Why businesses choose CoWork"
+            sub="Built in India for businesses that sell on WhatsApp and Telegram."
           />
-          <div className="mt-10 grid gap-5 md:grid-cols-3">
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
                 icon: IndianRupee,
-                title: 'No AI markup. Ever.',
-                text: 'Bring your own OpenAI, Claude or Gemini key and pay the provider directly. We don’t take a cut.',
+                title: 'Fair, simple pricing',
+                text: 'Flat monthly plans in rupees. AI costs go straight to your provider, with no markup.',
               },
               {
                 icon: Languages,
-                title: 'Speaks your customers’ language',
-                text: 'Tamil, Hindi, Telugu, Kannada, English — even Tanglish and Hinglish. It replies the way they type.',
+                title: 'Speaks like your customers',
+                text: 'English, Hindi, Tamil, Telugu, Kannada and mixes like Hinglish. It replies the way they write.',
               },
               {
                 icon: ShieldCheck,
                 title: 'Your data stays yours',
-                text: 'Keys encrypted with AES-256. Google connected through your own OAuth app. Disconnect anytime.',
+                text: 'Keys encrypted at rest, Google connected through your own OAuth app, and every tenant isolated.',
+              },
+              {
+                icon: Clock,
+                title: 'Live in minutes',
+                text: 'Templates for welcome menus, FAQs and lead capture. Most businesses go live the same day.',
               },
             ].map(({ icon: Icon, title, text }) => (
-              <div key={title} className="rounded-2xl border border-green-200 bg-card p-6 text-center">
-                <Icon className="mx-auto h-7 w-7 text-primary" />
-                <h3 className="mt-3 font-semibold">{title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
+              <div key={title} className="rounded-2xl border border-[#E6EEE9] bg-[#F7FAF8] p-6">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-primary shadow-sm">
+                  <Icon className="h-5 w-5" strokeWidth={1.75} />
+                </span>
+                <h3 className="mt-5 font-display text-lg font-semibold text-[#0F1F16]">{title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-[#5E6E64]">{text}</p>
               </div>
             ))}
           </div>
@@ -661,66 +690,66 @@ export default function Home() {
       </section>
 
       {/* ───────── Pricing ───────── */}
-      <section id="pricing" className="scroll-mt-20 py-20">
+      <section id="pricing" className="scroll-mt-20 border-y bg-[#F7FAF8] py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionTitle
-            pill={
-              <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-primary-soft px-4 py-1 text-sm font-semibold text-primary">
-                <Sparkles className="h-3.5 w-3.5" /> Early access pricing
-              </span>
-            }
-            title="Create your 24/7 AI co-worker"
-            sub="Costs less than what you spend on chai every month."
+            title="Simple plans that grow with you"
+            sub="Start with a 7-day free trial. No card needed. Upgrade when you’re ready."
           />
           <PricingCards />
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            Sign up and start right away. No card needed for the free trial.
+          <p className="mt-6 text-center text-sm text-[#5E6E64]">
+            All plans include flows, knowledge sources, leads and appointments. Prices in INR.
           </p>
         </div>
       </section>
 
       {/* ───────── FAQ ───────── */}
-      <section id="faq" className="scroll-mt-20 border-y bg-card py-20">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <SectionTitle
-            title="The questions every business owner asks us"
-            sub="Straight answers. No fluff."
-          />
-          <div className="mt-10 space-y-3">
+      <section id="faq" className="scroll-mt-20 bg-white py-24">
+        <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.6fr]">
+          <div>
+            <h2 className="font-display text-3xl font-bold tracking-tight text-[#0F1F16] sm:text-4xl">
+              Frequently asked questions
+            </h2>
+            <p className="mt-4 text-[#5E6E64]">
+              Can’t find what you’re looking for? Email{' '}
+              <a
+                href={`mailto:${BRAND.email}`}
+                className="font-medium text-primary underline underline-offset-2"
+              >
+                {BRAND.email}
+              </a>{' '}
+              or WhatsApp {BRAND.phoneDisplay}.
+            </p>
+          </div>
+          <div className="divide-y rounded-2xl border border-[#E6EEE9]">
             {faqs.map(([q, a]) => (
-              <details key={q} className="group rounded-2xl border bg-background px-5 py-4 open:shadow-sm">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
+              <details key={q} className="group px-6 py-5">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-[#0F1F16]">
                   {q}
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-muted-foreground transition-transform group-open:rotate-45">
-                    <Plus className="h-3.5 w-3.5" />
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#ECFDF3] text-primary transition-transform group-open:rotate-45">
+                    <Plus className="h-4 w-4" />
                   </span>
                 </summary>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{a}</p>
+                <p className="mt-3 text-sm leading-relaxed text-[#5E6E64]">{a}</p>
               </details>
             ))}
           </div>
-          <p className="mt-8 text-center text-sm text-muted-foreground">
-            Still have questions? Email{' '}
-            <a
-              href={`mailto:${BRAND.email}`}
-              className="font-medium text-primary underline underline-offset-2"
-            >
-              {BRAND.email}
-            </a>{' '}
-            or WhatsApp {BRAND.phoneDisplay}.
-          </p>
         </div>
       </section>
 
       {/* ───────── Contact ───────── */}
-      <section id="contact" className="scroll-mt-20 py-20">
+      <section id="contact" className="scroll-mt-20 border-t bg-[#F7FAF8] py-24">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.3fr]">
           <div>
-            <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Let’s talk</h2>
-            <p className="mt-3 text-muted-foreground">
-              Want a demo, setup help or a custom plan? Send a message — it lands straight in our WhatsApp.
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Talk to us</span>
+            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#0F1F16] sm:text-4xl">
+              Book a demo or get setup help
+            </h2>
+            <p className="mt-4 text-[#5E6E64]">
+              Tell us about your business and we’ll show you CoWork working on your own WhatsApp number.
+              Messages reach our team directly.
             </p>
-            <div className="mt-8 space-y-3">
+            <div className="mt-8 grid gap-3">
               {[
                 {
                   icon: MessageCircle,
@@ -728,7 +757,7 @@ export default function Home() {
                   value: BRAND.phoneDisplay,
                   href: whatsappLink(`Hi ${BRAND.name} team!`),
                 },
-                { icon: Phone, label: 'Call us', value: BRAND.phoneDisplay, href: `tel:+91${BRAND.phone}` },
+                { icon: Phone, label: 'Call', value: BRAND.phoneDisplay, href: `tel:+91${BRAND.phone}` },
                 { icon: Mail, label: 'Email', value: BRAND.email, href: `mailto:${BRAND.email}` },
               ].map(({ icon: Icon, label, value, href }) => (
                 <a
@@ -736,15 +765,15 @@ export default function Home() {
                   href={href}
                   target={href.startsWith('http') ? '_blank' : undefined}
                   rel="noreferrer"
-                  className="flex items-center gap-4 rounded-2xl border bg-card p-4 transition-colors hover:border-primary/40"
+                  className="flex items-center gap-4 rounded-2xl border border-[#E6EEE9] bg-white p-4 transition-colors hover:border-primary/40"
                 >
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
-                    <Icon className="h-5 w-5" />
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ECFDF3] text-primary">
+                    <Icon className="h-5 w-5" strokeWidth={1.75} />
                   </span>
-                  <div>
-                    <div className="text-xs text-muted-foreground">{label}</div>
-                    <div className="font-medium">{value}</div>
-                  </div>
+                  <span>
+                    <span className="block text-xs text-[#5E6E64]">{label}</span>
+                    <span className="block font-medium text-[#0F1F16]">{value}</span>
+                  </span>
                 </a>
               ))}
             </div>
@@ -754,83 +783,116 @@ export default function Home() {
       </section>
 
       {/* ───────── CTA band ───────── */}
-      <section className="bg-primary px-4 py-20 text-center text-primary-foreground">
-        <h2 className="mx-auto max-w-3xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-          Your competitors already reply in seconds.
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#15803D] to-[#0f5f2e] px-4 py-24 text-center text-white">
+        <div
+          className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/10 blur-2xl"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-[#BBF7D0]/20 blur-3xl"
+          aria-hidden
+        />
+        <h2 className="relative mx-auto max-w-3xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+          Give every customer an instant, accurate answer.
         </h2>
-        <p className="mx-auto mt-4 max-w-xl text-lg opacity-80">
-          While you read this, their customers are getting answers. Yours can too — tonight.
+        <p className="relative mx-auto mt-4 max-w-xl text-lg text-white/85">
+          Set up your AI co-worker today and never miss an enquiry again.
         </p>
-        <Button
-          size="lg"
-          className="mt-9 h-13 rounded-xl bg-white px-8 text-base text-primary hover:bg-white/90"
-          asChild
-        >
-          <Link href="/signup">
-            Get your AI co-worker <ArrowRight />
-          </Link>
-        </Button>
-        <p className="mt-4 text-sm opacity-70">7-day free trial · No credit card · Start in 2 minutes</p>
+        <div className="relative mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Button
+            size="lg"
+            className="h-12 rounded-full bg-white px-8 text-base text-primary hover:bg-white/90"
+            asChild
+          >
+            <Link href="/signup">
+              Start free trial <ArrowRight />
+            </Link>
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
+            className="h-12 rounded-full border-white/40 bg-transparent px-8 text-base text-white hover:bg-white/10"
+            asChild
+          >
+            <Link href="#contact">Book a demo</Link>
+          </Button>
+        </div>
+        <p className="relative mt-5 text-sm text-white/70">
+          7-day free trial · No credit card · Cancel any time
+        </p>
       </section>
 
       {/* ───────── Footer ───────── */}
-      <footer className="bg-card">
-        <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:flex-row md:items-start md:justify-between">
+      <footer className="bg-[#0F1F16] text-white/80">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
-            <Logo className="[&_img]:h-9" />
-            <p className="mt-3 max-w-xs text-sm text-muted-foreground">{BRAND.tagline}.</p>
+            <Logo className="[&_img]:h-9 [&_img]:brightness-0 [&_img]:invert" />
+            <p className="mt-4 max-w-xs text-sm text-white/60">{BRAND.tagline}.</p>
           </div>
-          <div className="grid grid-cols-2 gap-x-12 gap-y-2 text-sm">
-            <a href="#features" className="text-muted-foreground hover:text-foreground">
+          <nav aria-label="Product" className="grid content-start gap-2 text-sm">
+            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Product</span>
+            <a href="#features" className="hover:text-white">
               Features
             </a>
-            <a
-              href={`mailto:${BRAND.email}`}
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
-            >
-              <Mail className="h-4 w-4" /> {BRAND.email}
+            <a href="#use-cases" className="hover:text-white">
+              Use cases
             </a>
-            <a href="#pricing" className="text-muted-foreground hover:text-foreground">
+            <a href="#pricing" className="hover:text-white">
               Pricing
             </a>
-            <a
-              href={`tel:+91${BRAND.phone}`}
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
-            >
-              <Phone className="h-4 w-4" /> {BRAND.phoneDisplay}
-            </a>
-            <a href="#faq" className="text-muted-foreground hover:text-foreground">
+            <a href="#faq" className="hover:text-white">
               FAQ
+            </a>
+          </nav>
+          <nav aria-label="Company" className="grid content-start gap-2 text-sm">
+            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Company</span>
+            <a href="#contact" className="hover:text-white">
+              Contact
+            </a>
+            <Link href="/login" className="hover:text-white">
+              Sign in
+            </Link>
+            <Link href="/signup" className="hover:text-white">
+              Start free trial
+            </Link>
+          </nav>
+          <nav aria-label="Contact" className="grid content-start gap-2 text-sm">
+            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">
+              Get in touch
+            </span>
+            <a href={`mailto:${BRAND.email}`} className="flex items-center gap-2 hover:text-white">
+              <Mail className="h-4 w-4" /> {BRAND.email}
+            </a>
+            <a href={`tel:+91${BRAND.phone}`} className="flex items-center gap-2 hover:text-white">
+              <Phone className="h-4 w-4" /> {BRAND.phoneDisplay}
             </a>
             <a
               href={whatsappLink(`Hi ${BRAND.name} team!`)}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
+              className="flex items-center gap-2 hover:text-white"
             >
               <MessageCircle className="h-4 w-4" /> WhatsApp us
             </a>
-            <Link href="/login" className="text-muted-foreground hover:text-foreground">
-              Sign in
-            </Link>
+          </nav>
+        </div>
+        <div className="border-t border-white/10">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <p>
+              © {new Date().getFullYear()} {BRAND.name} · {BRAND.url.replace('https://', '')}
+            </p>
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              <Link href="/terms" className="hover:text-white">
+                Terms of Service
+              </Link>
+              <Link href="/refund-policy" className="hover:text-white">
+                Refund &amp; Cancellation
+              </Link>
+              <Link href="/privacy" className="hover:text-white">
+                Privacy Policy
+              </Link>
+            </div>
           </div>
-        </div>
-        <div className="border-t">
-          <p className="mx-auto max-w-6xl px-4 py-5 text-xs text-muted-foreground sm:px-6">
-            © {new Date().getFullYear()} {BRAND.name} — AI co-workers for WhatsApp &amp; Telegram ·{' '}
-            {BRAND.url.replace('https://', '')}
-          </p>
-        </div>
-        <div className="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 border-t px-4 py-4 text-xs text-muted-foreground sm:px-6">
-          <Link href="/terms" className="hover:text-foreground">
-            Terms of Service
-          </Link>
-          <Link href="/refund-policy" className="hover:text-foreground">
-            Refund &amp; Cancellation
-          </Link>
-          <Link href="/privacy" className="hover:text-foreground">
-            Privacy Policy
-          </Link>
         </div>
       </footer>
     </div>

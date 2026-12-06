@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, FileText, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { GoogleLogo } from '@/components/google-logos';
 import type { GoogleStatusDTO } from '@cowork/shared';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -41,7 +42,7 @@ export function DocsSection() {
     <Card className="mt-6">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <FileText className="h-4 w-4 text-primary" /> Documents
+          <GoogleLogo name="googledocs" className="h-5 w-5" /> Google Docs
         </CardTitle>
         <CardDescription>
           Google Docs your agent may read to answer customers, such as policies or a menu. It cannot see any
@@ -71,7 +72,7 @@ export function DocsSection() {
               <ul className="space-y-2">
                 {data.docs.map((d) => (
                   <li key={d.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                    <FileText className="h-4 w-4 shrink-0 text-primary" />
+                    <GoogleLogo name="googledocs" className="h-5 w-5" />
                     <span className="min-w-0 flex-1 truncate">{d.name}</span>
                     <Button size="sm" variant="ghost" asChild>
                       <a

@@ -9,10 +9,8 @@ import {
   ChevronDown,
   ExternalLink,
   KeyRound,
-  Link2,
   Plug,
   Settings2,
-  Sheet,
   Unplug,
   Wand2,
 } from 'lucide-react';
@@ -30,16 +28,9 @@ import { ChannelsTab } from '@/components/agent/channels-tab';
 import { del, get, post, put } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { GoogleLogo, GoogleLogoTile } from '@/components/google-logos';
 
 type Status = GoogleStatusDTO & { enabled: boolean };
-
-const LOGOS: Record<Toolkit, { bg: string; letter: string }> = {
-  gmail: { bg: 'bg-red-500', letter: 'M' },
-  googlecalendar: { bg: 'bg-blue-500', letter: '31' },
-  googlesheets: { bg: 'bg-green-600', letter: '⊞' },
-  googledrive: { bg: 'bg-amber-500', letter: '▲' },
-  googledocs: { bg: 'bg-sky-600', letter: '≡' },
-};
 
 const API_NAMES: Record<Toolkit, string> = {
   gmail: 'Gmail API',
@@ -256,11 +247,7 @@ function Integrations() {
                     on ? 'border-primary bg-primary-soft/40' : 'hover:bg-accent',
                   )}
                 >
-                  <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white ${LOGOS[t].bg}`}
-                  >
-                    {LOGOS[t].letter}
-                  </span>
+                  <GoogleLogoTile name={t} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-sm font-medium">
                       {TOOLKIT_META[t]!.name}
@@ -292,7 +279,8 @@ function Integrations() {
               loading={connect.isPending}
               disabled={!data.credentialsSaved || !services.length || !data.enabled}
             >
-              <Link2 /> {data.connected ? 'Update permissions' : 'Connect Google account'}
+              <GoogleLogo name="google" className="h-4 w-4" />{' '}
+              {data.connected ? 'Update permissions' : 'Connect Google account'}
             </Button>
             {data.connected && (
               <Button
@@ -325,8 +313,8 @@ function Integrations() {
             {data.services.includes('googlesheets') && (
               <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
                 <span className="flex items-center gap-2">
-                  <Sheet className="h-4 w-4 text-green-600" /> Choose which sheets your agent reads and where
-                  it logs leads.
+                  <GoogleLogo name="googlesheets" className="h-4 w-4" /> Choose which sheets your agent reads
+                  and where it logs leads.
                 </span>
                 <Button size="sm" variant="outline" asChild>
                   <Link href="/agent?tab=sheets">Manage sheets</Link>
@@ -374,11 +362,7 @@ function Integrations() {
               ['googledocs', 'Read policy or product documents when asked.'],
             ].map(([t, text]) => (
               <div key={t} className="flex gap-3">
-                <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white ${LOGOS[t as Toolkit].bg}`}
-                >
-                  {LOGOS[t as Toolkit].letter}
-                </span>
+                <GoogleLogoTile name={t as Toolkit} size="sm" />
                 <p className="text-muted-foreground">{text}</p>
               </div>
             ))}
@@ -441,7 +425,7 @@ function IntegrationTabs() {
           <Plug /> Channels
         </TabsTrigger>
         <TabsTrigger value="google">
-          <Link2 /> Google
+          <GoogleLogo name="google" className="h-4 w-4" /> Google
         </TabsTrigger>
       </TabsList>
       <TabsContent value="channels">

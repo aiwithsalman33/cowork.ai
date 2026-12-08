@@ -1,4 +1,4 @@
-import type { Toolkit } from '@cowork/shared';
+import type { Toolkit } from '@cowork/shared/constants';
 import { cn } from '@/lib/utils';
 
 /**

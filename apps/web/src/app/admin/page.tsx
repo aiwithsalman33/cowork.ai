@@ -1,5 +1,7 @@
 'use client';
+import { useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
@@ -18,10 +20,24 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PageHeader, Skeleton } from '@/components/ui/misc';
-import { MessagesChart, SignupsChart, TokensChart } from '@/components/admin/charts';
 import { get } from '@/lib/api';
 import { usePublicPlans } from '@/lib/plans';
 import { formatInr, formatNumber } from '@/lib/utils';
+
+// recharts loads as its own chunk when the page mounts, not in the first load (F3)
+const loadCharts = () => import('@/components/admin/charts');
+const MessagesChart = dynamic(() => loadCharts().then((m) => m.MessagesChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[264px] rounded-xl" />,
+});
+const SignupsChart = dynamic(() => loadCharts().then((m) => m.SignupsChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[200px] rounded-xl" />,
+});
+const TokensChart = dynamic(() => loadCharts().then((m) => m.TokensChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[200px] rounded-xl" />,
+});
 
 type Overview = {
   kpis: {
@@ -68,6 +84,7 @@ function Kpi({
 }
 
 export default function AdminOverview() {
+  useEffect(() => void loadCharts(), []);
   const plans = usePublicPlans();
   const { data, isLoading } = useQuery({
     queryKey: ['admin-overview'],

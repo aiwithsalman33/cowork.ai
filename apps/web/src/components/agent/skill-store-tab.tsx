@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { Lightbulb, Sparkles, Wand2 } from 'lucide-react';
-import { SKILL_CATEGORIES, TOOL_NAMES, type SkillUpsertInput } from '@cowork/shared';
+import { SKILL_CATEGORIES, TOOL_NAMES } from '@cowork/shared/constants';
+import type { SkillUpsertInput } from '@cowork/shared/schemas';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';

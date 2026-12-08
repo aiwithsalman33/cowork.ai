@@ -154,3 +154,36 @@ If you raise Prisma's `connection_limit`, keep the total under 40 or raise `max_
    ```
 4. Pass criteria: `http_req_failed < 1%` and webhook `p(95) < 500 ms` (the script fails otherwise). Ramps to 50 virtual users over 2 minutes and holds for 3.
 5. Afterwards set `LLM_FAKE=false` (or remove it) on staging.
+
+## Performance budget
+
+First-load JavaScript, gzipped, from the production build (`docs/OPTIMIZATION.md`):
+
+| Pages                                                            | Budget   |
+| ---------------------------------------------------------------- | -------- |
+| Landing (`/`)                                                    | ≤ 150 KB |
+| App pages (`/login`, `/dashboard`, `/conversations`, `/admin` …) | ≤ 250 KB |
+
+- No new heavy client library (charts, editors, date pickers, SDKs) in a page's first load: load it with
+  `next/dynamic` (or a dynamic `import()`) where it is used. Import `@cowork/shared` by subpath
+  (`@cowork/shared/types`, `/constants`, `/flows` …) in the web app, not the package root.
+- Measure: `npm run build -w @cowork/shared && npm run build -w @cowork/web`, then
+  `node load/perf/bundle-size.mjs` (table per page, with the large libraries each page loads).
+- Where it stands (2026-12, after the optimization work): `/` 198 KB and `/agent` 298 KB are still over budget;
+  `/login` 193, `/dashboard` 229, `/conversations` 241, `/admin` 225 KB are within it. About 125 KB of every
+  page is the React + Next runtime; the next step for `/` is moving the app-only providers (React Query,
+  tooltips, toasts) from the root layout into the signed-in layout.
+
+### Database migrations that build indexes
+
+Indexes on large tables (`Message`) are built with `CREATE INDEX CONCURRENTLY`, one statement per migration file
+(it cannot run inside a transaction), so the table stays writable during the deploy. If such a migration fails
+half-way, Postgres leaves an INVALID index and the app does not start (`prisma migrate deploy` fails). Fix:
+`DROP INDEX CONCURRENTLY IF EXISTS "<index name>";`, then
+`npx prisma migrate resolve --rolled-back <migration folder>` (in the app container, `apps/api`), then deploy again.
+The migration file's header names its index.
+
+### Request logs
+
+The API writes one `request completed` line per request: at `info` only for errors (status ≥ 400) and responses
+slower than 1 s, at `debug` otherwise. Set `LOG_LEVEL=debug` to see every request while debugging.

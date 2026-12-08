@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BRAND } from '@cowork/shared';
+import { BRAND } from '@cowork/shared/brand';
 import { Logo } from '@/components/brand';
 
 export const metadata: Metadata = { title: 'Terms of Service' };

@@ -22,6 +22,7 @@ import {
   type FallbackConfig,
 } from '@cowork/shared';
 import { prisma } from '../db/client.js';
+import { lastOut } from './conversations.js';
 import { logger, scrubSecrets } from '../lib/logger.js';
 import { interactiveText, sendInteractive, sendText } from '../channels/index.js';
 import { logEvent } from './audit.js';
@@ -58,17 +59,20 @@ async function event(runId: string, userId: string, type: string, nodeKey: strin
 /* ---------------- sending ---------------- */
 
 async function sendFlowMessage(ctx: Ctx, runId: string, text: string, send: () => Promise<string>) {
-  const out = await prisma.message.create({
-    data: {
-      userId: ctx.channel.userId,
-      conversationId: ctx.conversation.id,
-      direction: 'OUT',
-      role: 'SYSTEM',
-      content: text.slice(0, 4000),
-      status: 'PROCESSING',
-      flowRunId: runId,
-    },
-  });
+  const [out] = await prisma.$transaction([
+    prisma.message.create({
+      data: {
+        userId: ctx.channel.userId,
+        conversationId: ctx.conversation.id,
+        direction: 'OUT',
+        role: 'SYSTEM',
+        content: text.slice(0, 4000),
+        status: 'PROCESSING',
+        flowRunId: runId,
+      },
+    }),
+    lastOut(ctx.conversation.id),
+  ]);
   try {
     const externalId = await send();
     await prisma.message.update({
@@ -347,13 +351,23 @@ export async function pauseRunsForOwner(conversationId: string) {
     where: { conversationId, status: 'ACTIVE' },
     select: { id: true, userId: true, currentNodeKey: true },
   });
-  for (const r of runs) {
-    await prisma.flowRun.update({
-      where: { id: r.id },
+  if (!runs.length) return;
+  // one update and one insert for all of them (B9)
+  await prisma.$transaction([
+    prisma.flowRun.updateMany({
+      where: { id: { in: runs.map((r) => r.id) } },
       data: { status: 'PAUSED_BY_OWNER', endReason: 'owner_replied', transitionSeq: { increment: 1 } },
-    });
-    await event(r.id, r.userId, 'paused', r.currentNodeKey, 'Owner replied');
-  }
+    }),
+    prisma.flowRunEvent.createMany({
+      data: runs.map((r) => ({
+        runId: r.id,
+        userId: r.userId,
+        type: 'paused',
+        nodeKey: r.currentNodeKey,
+        detail: 'Owner replied',
+      })),
+    }),
+  ]);
 }
 
 async function loadCtx(userId: string, conversationId: string): Promise<Ctx | null> {
@@ -395,19 +409,30 @@ export async function startFlowForConversation(userId: string, conversationId: s
 export async function stopRuns(userId: string, conversationId: string) {
   const runs = await prisma.flowRun.findMany({
     where: { userId, conversationId, status: { in: ['ACTIVE', 'PAUSED_BY_OWNER'] } },
+    select: { id: true, currentNodeKey: true },
   });
-  for (const r of runs) {
-    await prisma.flowRun.update({
-      where: { id: r.id },
+  if (!runs.length) return 0;
+  // one update and one insert for all of them (B9)
+  await prisma.$transaction([
+    prisma.flowRun.updateMany({
+      where: { id: { in: runs.map((r) => r.id) } },
       data: {
         status: 'CANCELLED',
         endedAt: new Date(),
         endReason: 'stopped_by_owner',
         transitionSeq: { increment: 1 },
       },
-    });
-    await event(r.id, userId, 'end', r.currentNodeKey, 'Stopped by owner');
-  }
+    }),
+    prisma.flowRunEvent.createMany({
+      data: runs.map((r) => ({
+        runId: r.id,
+        userId,
+        type: 'end',
+        nodeKey: r.currentNodeKey,
+        detail: 'Stopped by owner',
+      })),
+    }),
+  ]);
   return runs.length;
 }
 

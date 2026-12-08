@@ -29,15 +29,10 @@ import {
   removeNodes,
   undo as undoState,
   updateConfig,
-  validateFlowForActivation,
   type EditorState,
-  type FlowDTO,
-  type FlowGraph,
-  type FlowIssue,
-  type FlowNode,
-  type NodeConfig,
-  type NodeType,
-} from '@cowork/shared';
+} from '@cowork/shared/flow-editor';
+import { validateFlowForActivation } from '@cowork/shared/flow-engine';
+import type { FlowDTO, FlowGraph, FlowIssue, FlowNode, NodeConfig, NodeType } from '@cowork/shared/flows';
 import { ApiError, patch, post, put } from '@/lib/api';
 
 export type Settings = Pick<

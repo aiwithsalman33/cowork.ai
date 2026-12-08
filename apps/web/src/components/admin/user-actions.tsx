@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ban, Clock, LogIn, MailCheck, MoreHorizontal, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
-import type { PlanId } from '@cowork/shared';
+import type { PlanId } from '@cowork/shared/plans';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,

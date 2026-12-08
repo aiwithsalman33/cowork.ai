@@ -3,8 +3,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../db/client.js';
 import { IMPACT, type DashboardDTO } from '@cowork/shared';
 import { authenticate, user } from '../plugins/auth.js';
-import { isPlanActive, limitsFor, messagesThisMonth } from '../services/plan.js';
-import { toChannelDTO, toConversationDTO } from '../services/dto.js';
+import { isPlanActive, limitsFor, monthStart } from '../services/plan.js';
+import { conversationListSelect, toChannelDTO, toConversationDTO } from '../services/dto.js';
+import { getCachedDashboard, setCachedDashboard } from '../services/dashboard-cache.js';
 
 type DayRow = { day: Date; n: number };
 
@@ -23,12 +24,28 @@ async function daily(
   return new Map(rows.map((r) => [r.day.toISOString().slice(0, 10), r.n]));
 }
 
+/** The three daily Message counts of the chart in one pass over the last 30 days (B2). */
+async function dailyMessages(userId: string) {
+  const rows = await prisma.$queryRaw<{ day: Date; inbound: number; outbound: number; ai: number }[]>`
+    SELECT date_trunc('day', "createdAt") AS day,
+           count(*) FILTER (WHERE "direction" = 'IN')::int AS inbound,
+           count(*) FILTER (WHERE "direction" = 'OUT')::int AS outbound,
+           count(*) FILTER (WHERE "direction" = 'OUT' AND "role" = 'ASSISTANT')::int AS ai
+    FROM "Message"
+    WHERE "userId" = ${userId} AND "createdAt" >= now() - interval '30 days'
+    GROUP BY 1`;
+  const key = (r: { day: Date }) => r.day.toISOString().slice(0, 10);
+  return {
+    inM: new Map(rows.map((r) => [key(r), r.inbound])),
+    outM: new Map(rows.map((r) => [key(r), r.outbound])),
+    ai: new Map(rows.map((r) => [key(r), r.ai])),
+  };
+}
+
 async function series(userId: string): Promise<DashboardDTO['series']> {
-  const [inM, outM, conv, ai, leads, runs] = await Promise.all([
-    daily('Message', userId, 'createdAt', Prisma.sql`AND "direction" = 'IN'`),
-    daily('Message', userId, 'createdAt', Prisma.sql`AND "direction" = 'OUT'`),
+  const [{ inM, outM, ai }, conv, leads, runs] = await Promise.all([
+    dailyMessages(userId),
     daily('Conversation', userId, 'createdAt'),
-    daily('Message', userId, 'createdAt', Prisma.sql`AND "direction" = 'OUT' AND "role" = 'ASSISTANT'`),
     daily('Lead', userId, 'createdAt'),
     daily('FlowRun', userId, 'startedAt'),
   ]);
@@ -51,6 +68,34 @@ async function series(userId: string): Promise<DashboardDTO['series']> {
   return out;
 }
 
+type MessageStats = {
+  totalMessages: number;
+  userMessages: number;
+  botReplies: number;
+  messagesToday: number;
+  monthUsed: number;
+  tokens: bigint;
+};
+
+/**
+ * Every Message number on the dashboard from ONE pass over the tenant's messages (B2), instead of
+ * five separate counts/sums over the whole history. Same filters as before:
+ * total = role ≠ SYSTEM, user messages = IN, bot replies = OUT+ASSISTANT (also this month's quota).
+ */
+async function messageStats(userId: string, today: Date): Promise<MessageStats> {
+  const [row] = await prisma.$queryRaw<MessageStats[]>`
+    SELECT count(*) FILTER (WHERE "role" <> 'SYSTEM')::int AS "totalMessages",
+           count(*) FILTER (WHERE "direction" = 'IN')::int AS "userMessages",
+           count(*) FILTER (WHERE "direction" = 'OUT' AND "role" = 'ASSISTANT')::int AS "botReplies",
+           count(*) FILTER (WHERE "role" <> 'SYSTEM' AND "createdAt" >= ${today})::int AS "messagesToday",
+           count(*) FILTER (WHERE "direction" = 'OUT' AND "role" = 'ASSISTANT'
+                             AND "createdAt" >= ${monthStart()})::int AS "monthUsed",
+           (coalesce(sum("tokensIn"), 0) + coalesce(sum("tokensOut"), 0))::bigint AS tokens
+    FROM "Message"
+    WHERE "userId" = ${userId}`;
+  return row!;
+}
+
 function startOfToday(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -63,23 +108,20 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get('/dashboard', async (req): Promise<DashboardDTO> => {
     const db = req.db;
     const u = user(req);
+    const cached = getCachedDashboard(u);
+    if (cached) return cached;
     const today = startOfToday();
 
     const [
       agent,
       keyCount,
       channels,
-      totalMessages,
-      userMessages,
-      botReplies,
-      messagesToday,
+      { totalMessages, userMessages, botReplies, messagesToday, monthUsed, tokens },
       conversationsToday,
       uniqueUsers,
       newUsersToday,
-      tokens,
       recent,
       skills,
-      monthUsed,
       knowledgeCount,
       flowCount,
       daySeries,
@@ -87,21 +129,16 @@ export async function dashboardRoutes(app: FastifyInstance) {
       db.agent.findFirst(),
       db.apiKey.count(),
       db.channel.findMany({ orderBy: { createdAt: 'asc' } }),
-      db.message.count({ where: { role: { not: 'SYSTEM' } } }),
-      db.message.count({ where: { direction: 'IN' } }),
-      db.message.count({ where: { direction: 'OUT', role: 'ASSISTANT' } }),
-      db.message.count({ where: { createdAt: { gte: today }, role: { not: 'SYSTEM' } } }),
+      messageStats(u.id, today), // raw SQL: always filtered by this tenant's userId
       db.conversation.count({ where: { lastMessageAt: { gte: today } } }),
       db.contact.count(),
       db.contact.count({ where: { firstSeenAt: { gte: today } } }),
-      db.message.aggregate({ _sum: { tokensIn: true, tokensOut: true } }),
       db.conversation.findMany({
         orderBy: { lastMessageAt: 'desc' },
         take: 5,
-        include: { contact: true, channel: true },
+        select: conversationListSelect,
       }),
       db.userSkill.findMany({ where: { enabled: true }, include: { skill: true }, take: 50 }),
-      messagesThisMonth(u.id),
       db.knowledgeDocument.count(),
       db.flow.count({ where: { status: 'PUBLISHED' } }),
       series(u.id),
@@ -113,12 +150,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const userMsgsReplied =
       userMessages === 0 ? 0 : Math.min(100, Math.round((botReplies / userMessages) * 100));
 
-    return {
+    const payload: DashboardDTO = {
       impact: {
         messagesHandled: botReplies,
         minutesSaved,
         moneySavedInr: Math.round((minutesSaved / 60) * IMPACT.hourlyCostInr),
-        tokensUsed: (tokens._sum.tokensIn ?? 0) + (tokens._sum.tokensOut ?? 0),
+        tokensUsed: Number(tokens),
         availability:
           planActive && agent?.isActive && connected
             ? '24/7'
@@ -162,5 +199,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
         messageLimit: Number.isFinite(limitsFor(u).messagesPerMonth) ? limitsFor(u).messagesPerMonth : 0,
       },
     };
+    setCachedDashboard(u, payload);
+    return payload;
   });
 }

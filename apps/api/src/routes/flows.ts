@@ -29,6 +29,7 @@ import {
   stopRuns,
 } from '../services/flows.js';
 import { prisma } from '../db/client.js';
+import { conversationFlowState } from '../services/flow-panel.js';
 
 type Stats = FlowDTO['stats'];
 const EMPTY_STATS: Stats = { runs30d: 0, completed30d: 0, handedOff30d: 0, active: 0, lastRunAt: null };
@@ -318,30 +319,7 @@ export async function flowRoutes(app: FastifyInstance) {
 
   app.get('/conversations/:id/flow', async (req) => {
     const { id } = req.params as { id: string };
-    const run = await req.db.flowRun.findFirst({
-      where: { conversationId: id, status: { in: ['ACTIVE', 'PAUSED_BY_OWNER'] } },
-      orderBy: { startedAt: 'desc' },
-    });
-    const flow = run
-      ? await req.db.flow.findFirst({ where: { id: run.flowId }, select: { id: true, name: true } })
-      : null;
-    const convo = await req.db.conversation.findFirst({ where: { id }, select: { aiPausedUntil: true } });
-    return {
-      run: run && {
-        id: run.id,
-        status: run.status,
-        currentNodeKey: run.currentNodeKey,
-        startedAt: run.startedAt.toISOString(),
-        /** variables collected so far (shown in the inbox side panel) */
-        vars: Object.fromEntries(
-          Object.entries((run.vars ?? {}) as Record<string, string>)
-            .filter(([, v]) => v !== '')
-            .slice(0, 30),
-        ),
-        flow,
-      },
-      aiPausedUntil: convo?.aiPausedUntil?.toISOString() ?? null,
-    };
+    return conversationFlowState(req.db, id);
   });
 
   const wrap = async <T>(fn: () => Promise<T>) => {

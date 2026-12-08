@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, Phone, Plus, X } from 'lucide-react';
-import { TONES, type PersonalityInput } from '@cowork/shared';
+import { TONES } from '@cowork/shared/constants';
+import type { PersonalityInput } from '@cowork/shared/schemas';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';

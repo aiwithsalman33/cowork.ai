@@ -1,5 +1,5 @@
 'use client';
-import type { Attribution } from '@cowork/shared';
+import type { Attribution } from '@cowork/shared/schemas';
 
 /**
  * Remembers where a visitor came from (utm_* tags, an affiliate coupon, the external referrer) so

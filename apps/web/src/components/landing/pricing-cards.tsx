@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
-import { BRAND, limitLines, whatsappLink } from '@cowork/shared';
+import { BRAND, whatsappLink } from '@cowork/shared/brand';
+import { limitLines } from '@cowork/shared/plans';
 import { Button } from '@/components/ui/button';
 import { soldOnline, usePublicBillingEnabled, usePublicPlans } from '@/lib/plans';
 import { cn } from '@/lib/utils';

@@ -2,7 +2,8 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Sparkles, Trash2, Wrench } from 'lucide-react';
-import { SKILL_CATEGORIES, type SkillDTO } from '@cowork/shared';
+import { SKILL_CATEGORIES } from '@cowork/shared/constants';
+import type { SkillDTO } from '@cowork/shared/types';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';

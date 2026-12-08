@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BRAND } from '@cowork/shared';
+import { BRAND } from '@cowork/shared/brand';
 import { cn } from '@/lib/utils';
 
 /**

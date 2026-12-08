@@ -1,5 +1,5 @@
 import { CalendarCheck, MessageCircle, Workflow } from 'lucide-react';
-import { BRAND } from '@cowork/shared';
+import { BRAND } from '@cowork/shared/brand';
 import { Logo } from '@/components/brand';
 
 const points = [

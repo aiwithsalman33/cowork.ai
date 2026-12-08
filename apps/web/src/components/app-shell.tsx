@@ -30,7 +30,7 @@ import {
   Workflow,
   UserPlus,
 } from 'lucide-react';
-import type { MeDTO } from '@cowork/shared';
+import type { MeDTO } from '@cowork/shared/types';
 import { Logo } from './brand';
 import { CommandPalette } from './command-palette';
 import { ChangePasswordDialog } from './change-password-dialog';

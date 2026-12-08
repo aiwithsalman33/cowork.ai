@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Search, Sparkles } from 'lucide-react';
-import type { ProductDTO } from '@cowork/shared';
+import type { ProductDTO } from '@cowork/shared/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError, post } from '@/lib/api';

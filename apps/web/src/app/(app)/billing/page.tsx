@@ -18,7 +18,9 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { BRAND, limitLines, whatsappLink, type PaymentDTO, type PlanId, type PlanJSON } from '@cowork/shared';
+import { BRAND, whatsappLink } from '@cowork/shared/brand';
+import { limitLines, type PlanId, type PlanJSON } from '@cowork/shared/plans';
+import type { PaymentDTO } from '@cowork/shared/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';

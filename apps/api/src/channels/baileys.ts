@@ -30,6 +30,7 @@ import { env } from '../config.js';
 import { prisma } from '../db/client.js';
 import { logger } from '../lib/logger.js';
 import { logEvent } from '../services/audit.js';
+import { invalidateDashboard } from '../services/dashboard-cache.js';
 import { checkSessionsDirPermissions, dropBackup, useEncryptedAuthState } from './wa-auth-state.js';
 import type { NormalizedInbound } from './telegram.js';
 
@@ -67,12 +68,14 @@ async function setStatus(
     lastError?: string | null;
   },
 ) {
-  await prisma.channel
+  const updated = await prisma.channel
     .update({
       where: { id: channelId },
       data: { ...data, ...(data.status === 'CONNECTED' ? { connectedAt: new Date(), lastError: null } : {}) },
+      select: { userId: true },
     })
     .catch(() => null); // channel may have been deleted
+  if (updated) invalidateDashboard(updated.userId);
 }
 
 /**

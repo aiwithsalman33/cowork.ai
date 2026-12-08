@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Crown, Plus, RotateCcw, Save, Sparkles, Users, X } from 'lucide-react';
-import type { PlanJSON } from '@cowork/shared';
+import type { PlanJSON } from '@cowork/shared/plans';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';

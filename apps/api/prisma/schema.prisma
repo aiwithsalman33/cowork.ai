@@ -308,20 +308,24 @@ model Contact {
 }
 
 model Conversation {
-  id              String    @id @default(cuid())
-  userId          String
-  channelId       String
-  contactId       String
-  summary         String    @default("")
-  summarizedUntil DateTime?
-  lastMessageAt   DateTime  @default(now())
-  lastMessage     String?
-  messageCount    Int       @default(0)
+  id                   String     @id @default(cuid())
+  userId               String
+  channelId            String
+  contactId            String
+  summary              String     @default("")
+  summarizedUntil      DateTime?
+  lastMessageAt        DateTime   @default(now())
+  lastMessage          String?
+  /**
+   * direction of the newest message (the inbox's "needs reply"); set wherever messages are created
+   */
+  lastMessageDirection Direction?
+  messageCount         Int        @default(0)
   /**
    * set by a flow human handoff: the AI stays quiet until then
    */
-  aiPausedUntil   DateTime?
-  createdAt       DateTime  @default(now())
+  aiPausedUntil        DateTime?
+  createdAt            DateTime   @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel  Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
@@ -330,6 +334,7 @@ model Conversation {
 
   @@unique([channelId, contactId])
   @@index([userId, lastMessageAt])
+  @@index([contactId])
 }
 
 model Message {
@@ -360,9 +365,14 @@ model Message {
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// Also: partial index "Message_ai_replies_idx" ON ("userId", "createdAt") WHERE direction = 'OUT' AND
+  /// role = 'ASSISTANT' (raw-SQL migration 20261222110000; Prisma cannot express it, so a generated
+  /// migration that drops it must be edited). Used by the AI-reply quota and per-customer limits.
 
   @@index([conversationId, createdAt])
   @@index([userId, createdAt])
+  /// admin overview (all tenants, last 30 days); built CONCURRENTLY in migration 20261222120000
+  @@index([createdAt])
 }
 
 model Appointment {

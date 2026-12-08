@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, TicketPercent, Users } from 'lucide-react';
-import type { PaymentDTO } from '@cowork/shared';
+import type { PaymentDTO } from '@cowork/shared/types';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

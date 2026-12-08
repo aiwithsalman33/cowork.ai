@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { PLANS, planToJSON, type PlanJSON } from '@cowork/shared';
+import { PLANS, planToJSON, type PlanJSON } from '@cowork/shared/plans';
 import { get } from './api';
 
 const DEFAULTS = Object.values(PLANS).map(planToJSON);

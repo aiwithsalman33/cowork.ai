@@ -1,6 +1,6 @@
 import type { PlanId } from './plans.js';
 import type { ProviderId } from './providers.js';
-import type { SkillCategory, Toolkit, ToolName } from './schemas.js';
+import type { SkillCategory, Toolkit, ToolName } from './constants.js';
 
 export type Role = 'USER' | 'ADMIN';
 export type ChannelType = 'TELEGRAM' | 'WHATSAPP_QR' | 'WHATSAPP_CLOUD';

@@ -123,6 +123,7 @@ export async function summarizeConversation(conversationId: string): Promise<voi
     prisma.conversation.update({
       where: { id: conversationId },
       data: {
+        lastMessageDirection: 'OUT', // the [memory] message below is the newest message now
         ...(parsed.summary ? { summary: parsed.summary.slice(0, 2000) } : {}),
         ...(compress ? { summarizedUntil: toSummarize[toSummarize.length - 1]!.createdAt } : {}),
       },

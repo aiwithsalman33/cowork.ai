@@ -29,7 +29,7 @@ import {
   type NodeCategory,
   type NodeConfig,
   type NodeType,
-} from '@cowork/shared';
+} from '@cowork/shared/flows';
 import { cn } from '@/lib/utils';
 
 interface Hue {

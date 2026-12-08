@@ -1,6 +1,18 @@
 import { z } from 'zod';
 import { PLAN_IDS } from './plans.js';
 import { PROVIDER_IDS } from './providers.js';
+import {
+  PRODUCT_FIELDS,
+  SKILL_CATEGORIES,
+  TONES,
+  TOOLKITS,
+  TOOL_NAMES,
+  type ProductColumnMap,
+} from './constants.js';
+
+// plain lists live in constants.ts so pages can use them without loading zod (docs/OPTIMIZATION.md F2)
+export { PRODUCT_FIELDS, SKILL_CATEGORIES, TONES, TOOLKITS, TOOL_NAMES } from './constants.js';
+export type { ProductColumnMap, ProductField, SkillCategory, ToolName, Toolkit } from './constants.js';
 
 // ---------- Auth ----------
 /** Affiliate coupon code: stored uppercase; letters, digits, - and _ (3–32). */
@@ -95,7 +107,6 @@ export const changePasswordSchema = z.object({
 });
 
 // ---------- Agent ----------
-export const TONES = ['friendly', 'professional', 'casual', 'enthusiastic', 'empathetic', 'concise'] as const;
 
 export const personalitySchema = z.object({
   name: z.string().trim().min(1).max(60),
@@ -144,30 +155,6 @@ export const fallbackModelSchema = z.object({
 });
 
 // ---------- Skills ----------
-export const SKILL_CATEGORIES = [
-  'Customer Support',
-  'Sales & Marketing',
-  'Scheduling',
-  'Communication',
-  'Analytics',
-  'Industry Specific',
-  'Education',
-  'Custom',
-] as const;
-export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
-
-export const TOOL_NAMES = [
-  'book_appointment',
-  'capture_lead',
-  'send_email',
-  'search_drive',
-  'read_doc',
-  'read_sheet',
-  'search_knowledge',
-  'search_products',
-  'get_product',
-] as const;
-export type ToolName = (typeof TOOL_NAMES)[number];
 
 export const skillToggleSchema = z.object({ enabled: z.boolean() });
 
@@ -225,8 +212,6 @@ export const appointmentUpdateSchema = z.object({
 });
 
 // ---------- Integrations ----------
-export const TOOLKITS = ['gmail', 'googlecalendar', 'googlesheets', 'googledrive', 'googledocs'] as const;
-export type Toolkit = (typeof TOOLKITS)[number];
 
 export const integrationRequestSchema = z.object({
   toolName: z.string().trim().min(2).max(80),
@@ -389,18 +374,6 @@ export const knowledgeDocPatchSchema = z
 export const knowledgeSearchSchema = z.object({ query: z.string().trim().min(1).max(500) });
 
 // ---------- Products (Features v2 Phase 3) ----------
-export const PRODUCT_FIELDS = [
-  'name',
-  'price',
-  'currency',
-  'sku',
-  'stock',
-  'category',
-  'description',
-  'imageUrl',
-] as const;
-export type ProductField = (typeof PRODUCT_FIELDS)[number];
-export type ProductColumnMap = Partial<Record<ProductField, string>>;
 
 export const productColumnMapSchema = z
   .object(Object.fromEntries(PRODUCT_FIELDS.map((f) => [f, z.string().trim().max(100).optional()])))

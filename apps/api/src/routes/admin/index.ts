@@ -44,6 +44,58 @@ function daysAgo(n: number) {
   return d;
 }
 
+type MessageTotals = {
+  perDay: { day: Date; inbound: bigint; outbound: bigint; tokens: bigint }[];
+  msgs7: number;
+  errors7: number;
+  tokens30: number;
+};
+const OVERVIEW_TTL_MS = 60_000;
+let totalsCache: { key: string; expires: number; value: Promise<MessageTotals> } | null = null;
+
+/** Tests: forget the cached Message totals of the admin overview. */
+export function clearAdminOverviewCache() {
+  totalsCache = null;
+}
+
+/**
+ * B5 (docs/OPTIMIZATION.md): the overview's Message numbers read every tenant's last 30 days, and the
+ * page polls every 60 s, so they are cached for 60 s (and recomputed when the day changes). The
+ * cheap live counters (failing replies, payments, approvals) are not cached.
+ */
+function messageTotals(since30: Date, since7: Date): Promise<MessageTotals> {
+  const key = since30.toISOString();
+  const now = Date.now();
+  if (totalsCache && totalsCache.key === key && totalsCache.expires > now) return totalsCache.value;
+  const value = Promise.all([
+    prisma.$queryRaw<MessageTotals['perDay']>`
+      SELECT date_trunc('day', "createdAt") AS day,
+             COUNT(*) FILTER (WHERE direction = 'IN') AS inbound,
+             COUNT(*) FILTER (WHERE direction = 'OUT' AND role = 'ASSISTANT') AS outbound,
+             COALESCE(SUM("tokensIn" + "tokensOut"), 0) AS tokens
+      FROM "Message" WHERE "createdAt" >= ${since30}
+      GROUP BY 1 ORDER BY 1`,
+    prisma.message.count({ where: { createdAt: { gte: since7 }, direction: 'IN' } }),
+    prisma.message.count({ where: { createdAt: { gte: since7 }, direction: 'IN', status: 'FAILED' } }),
+    prisma.message.aggregate({
+      where: { createdAt: { gte: since30 } },
+      _sum: { tokensIn: true, tokensOut: true },
+    }),
+  ]).then(([perDay, msgs7, errors7, tokens]) => ({
+    perDay,
+    msgs7,
+    errors7,
+    tokens30: (tokens._sum.tokensIn ?? 0) + (tokens._sum.tokensOut ?? 0),
+  }));
+  const entry = { key, expires: now + OVERVIEW_TTL_MS, value };
+  totalsCache = entry;
+  // a failed query is not cached
+  value.catch(() => {
+    if (totalsCache === entry) totalsCache = null;
+  });
+  return value;
+}
+
 export async function adminRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAdmin);
 
@@ -51,68 +103,41 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/overview', async () => {
     const since30 = daysAgo(29);
     const since7 = daysAgo(6);
+    const planFields = {
+      plan: true,
+      status: true,
+      trialEndsAt: true,
+      subscriptionStatus: true,
+      currentPeriodEnd: true,
+    } as const;
     const [
       users,
       byPlan,
       newThisWeek,
-      connectedChannelUsers,
-      msgsPerDay,
+      activeAgentUsers,
+      { perDay: msgsPerDay, msgs7, errors7, tokens30 },
       signupsPerDay,
-      msgs7,
-      errors7,
-      tokens30,
       paidUsers,
     ] = await Promise.all([
       prisma.user.count({ where: { role: 'USER' } }),
       prisma.user.groupBy({ by: ['plan'], where: { role: 'USER' }, _count: true }),
       prisma.user.count({ where: { role: 'USER', createdAt: { gte: since7 } } }),
-      prisma.channel.findMany({
-        where: { status: 'CONNECTED' },
-        select: { userId: true },
-        distinct: ['userId'],
+      // users with a connected channel, in one query (was: distinct in memory, then a second lookup)
+      prisma.user.findMany({
+        where: { channels: { some: { status: 'CONNECTED' } } },
+        select: planFields,
       }),
-      prisma.$queryRaw<{ day: Date; inbound: bigint; outbound: bigint; tokens: bigint }[]>`
-        SELECT date_trunc('day', "createdAt") AS day,
-               COUNT(*) FILTER (WHERE direction = 'IN') AS inbound,
-               COUNT(*) FILTER (WHERE direction = 'OUT' AND role = 'ASSISTANT') AS outbound,
-               COALESCE(SUM("tokensIn" + "tokensOut"), 0) AS tokens
-        FROM "Message" WHERE "createdAt" >= ${since30}
-        GROUP BY 1 ORDER BY 1`,
+      messageTotals(since30, since7),
       prisma.$queryRaw<{ day: Date; count: bigint }[]>`
         SELECT date_trunc('day', "createdAt") AS day, COUNT(*) AS count
         FROM "User" WHERE "createdAt" >= ${since30} AND role = 'USER'
         GROUP BY 1 ORDER BY 1`,
-      prisma.message.count({ where: { createdAt: { gte: since7 }, direction: 'IN' } }),
-      prisma.message.count({ where: { createdAt: { gte: since7 }, direction: 'IN', status: 'FAILED' } }),
-      prisma.message.aggregate({
-        where: { createdAt: { gte: since30 } },
-        _sum: { tokensIn: true, tokensOut: true },
-      }),
       prisma.user.findMany({
         where: { role: 'USER', plan: { in: ['STARTER', 'GROWTH'] } },
-        select: {
-          plan: true,
-          status: true,
-          trialEndsAt: true,
-          subscriptionStatus: true,
-          currentPeriodEnd: true,
-        },
+        select: planFields,
       }),
     ]);
 
-    const activeIds = new Set(connectedChannelUsers.map((c) => c.userId));
-    const activeAgentUsers = activeIds.size
-      ? await prisma.user.findMany({
-          where: { id: { in: [...activeIds] } },
-          select: {
-            plan: true,
-            status: true,
-            trialEndsAt: true,
-            subscriptionStatus: true,
-            currentPeriodEnd: true,
-          },
-        })
-      : [];
     const mrr = paidUsers.filter((u) => isPlanActive(u)).reduce((s, u) => s + plan(u.plan).priceInr, 0);
 
     // fill missing days with zeros for charts
@@ -138,7 +163,7 @@ export async function adminRoutes(app: FastifyInstance) {
         failedReplies15m: await prisma.eventLog.count({
           where: { type: 'reply.failed', createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
         }),
-        tokens30d: (tokens30._sum.tokensIn ?? 0) + (tokens30._sum.tokensOut ?? 0),
+        tokens30d: tokens30,
         // payments that need the owner (Admin → Users → user → Payments)
         paymentsReview30d: await prisma.payment.count({
           where: { status: 'REVIEW', createdAt: { gte: since30 } },

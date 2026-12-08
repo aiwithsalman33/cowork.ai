@@ -1,18 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import {
   ArrowRight,
   BookOpen,
@@ -31,7 +21,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
-import type { DashboardDTO } from '@cowork/shared';
+import type { DashboardDTO } from '@cowork/shared/types';
 import { Button } from '@/components/ui/button';
 import { Avatar, EmptyState, Skeleton } from '@/components/ui/misc';
 import { ChannelIcon, CHANNEL_LABEL } from '@/components/channel-badge';
@@ -39,6 +29,18 @@ import { get, useMe } from '@/lib/hooks';
 import { cn, formatNumber, timeAgo } from '@/lib/utils';
 
 type Series = DashboardDTO['series'];
+
+// recharts is a separate chunk, requested as soon as the page mounts (in parallel with the data)
+// instead of being part of the first load (docs/OPTIMIZATION.md F3)
+const loadCharts = () => import('@/components/dashboard/charts');
+const Spark = dynamic(() => loadCharts().then((m) => m.Spark), {
+  ssr: false,
+  loading: () => <div className="h-10 w-full" aria-hidden />,
+});
+const ActivityArea = dynamic(() => loadCharts().then((m) => m.ActivityArea), {
+  ssr: false,
+  loading: () => <Skeleton className="h-full w-full rounded-xl" />,
+});
 const sum = (s: Series, k: keyof Series[number], from: number, to: number) =>
   s.slice(from, to).reduce((n, d) => n + (d[k] as number), 0);
 
@@ -47,25 +49,6 @@ function delta(s: Series, k: keyof Series[number]) {
   const prev = sum(s, k, 16, 23);
   if (!prev) return cur ? null : 0;
   return Math.round(((cur - prev) / prev) * 100);
-}
-
-function Spark({ data, k }: { data: Series; k: keyof Series[number] }) {
-  return (
-    <div className="h-10 w-full" aria-hidden>
-      <ResponsiveContainer>
-        <LineChart data={data.slice(-7)}>
-          <Line
-            type="monotone"
-            dataKey={k}
-            stroke="var(--primary)"
-            strokeWidth={2}
-            dot={false}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  );
 }
 
 function Ring({ used, limit }: { used: number; limit: number }) {
@@ -143,7 +126,6 @@ function Kpi({
 }
 
 function ActivityChart({ data }: { data: Series }) {
-  const fmt = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   return (
     <section className="min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-surface p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -161,57 +143,7 @@ function ActivityChart({ data }: { data: Series }) {
         </div>
       </div>
       <div className="h-64" role="img" aria-label="Messages per day for the last 30 days">
-        <ResponsiveContainer>
-          <AreaChart data={data} margin={{ left: -24, right: 8, top: 4 }}>
-            <defs>
-              <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="var(--primary)" stopOpacity={0.22} />
-                <stop offset="1" stopColor="var(--primary)" stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#0ea5e9" stopOpacity={0.18} />
-                <stop offset="1" stopColor="#0ea5e9" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis
-              dataKey="date"
-              tickFormatter={fmt}
-              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-              axisLine={false}
-              tickLine={false}
-              interval={6}
-            />
-            <YAxis
-              allowDecimals={false}
-              tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <Tooltip
-              labelFormatter={(l) => fmt(String(l))}
-              contentStyle={{ borderRadius: 12, border: '1px solid var(--border)', fontSize: 12 }}
-            />
-            <Area
-              type="monotone"
-              dataKey="messagesIn"
-              name="From customers"
-              stroke="var(--primary)"
-              strokeWidth={2}
-              fill="url(#gIn)"
-              isAnimationActive={false}
-            />
-            <Area
-              type="monotone"
-              dataKey="messagesOut"
-              name="Sent"
-              stroke="#0ea5e9"
-              strokeWidth={2}
-              fill="url(#gOut)"
-              isAnimationActive={false}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
+        <ActivityArea data={data} />
       </div>
     </section>
   );
@@ -283,11 +215,12 @@ function SetupChecklist({ d }: { d: DashboardDTO }) {
 }
 
 export default function DashboardPage() {
+  useEffect(() => void loadCharts(), []);
   const { data: me } = useMe();
   const { data: d, isLoading } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => get<DashboardDTO>('/dashboard'),
-    refetchInterval: 30_000,
+    refetchInterval: 60_000, // only while the tab is visible (React Query default); the API caches 60 s
   });
   const first = me?.name?.split(' ')[0] ?? '';
   const hour = new Date().getHours();

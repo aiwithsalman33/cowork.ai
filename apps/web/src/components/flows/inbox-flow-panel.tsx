@@ -4,34 +4,20 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pause, Play, Square, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import type { FlowDTO } from '@cowork/shared';
+import type { FlowDTO } from '@cowork/shared/flows';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ApiError, get, post } from '@/lib/api';
+import type { FlowState } from '@/lib/thread';
 
-type Panel = {
-  run: {
-    id: string;
-    status: string;
-    currentNodeKey: string | null;
-    startedAt: string;
-    vars?: Record<string, string>;
-    flow: { id: string; name: string } | null;
-  } | null;
-  aiPausedUntil: string | null;
-};
-
-/** Inbox side panel: the running flow, stop / resume, and start a flow by hand. */
-export function InboxFlowPanel({ conversationId }: { conversationId: string }) {
+/**
+ * Inbox side panel: the running flow, stop / resume, and start a flow by hand. Its state arrives with
+ * the open chat's poll (docs/OPTIMIZATION.md F5/B6), so it no longer polls on its own.
+ */
+export function InboxFlowPanel({ conversationId, data }: { conversationId: string; data: FlowState }) {
   const qc = useQueryClient();
   const [pick, setPick] = useState('');
-  const key = ['conversation-flow', conversationId];
-  const { data } = useQuery({
-    queryKey: key,
-    queryFn: () => get<Panel>(`/conversations/${conversationId}/flow`),
-    refetchInterval: 5000,
-  });
   const flows = useQuery({ queryKey: ['flows'], queryFn: () => get<{ flows: FlowDTO[] }>('/flows') });
   const published = (flows.data?.flows ?? []).filter((f) => f.status === 'PUBLISHED');
 
@@ -42,7 +28,6 @@ export function InboxFlowPanel({ conversationId }: { conversationId: string }) {
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Something went wrong');
     }
-    qc.invalidateQueries({ queryKey: key });
     qc.invalidateQueries({ queryKey: ['thread', conversationId] });
   }
 

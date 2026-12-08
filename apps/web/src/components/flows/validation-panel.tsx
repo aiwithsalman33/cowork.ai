@@ -6,7 +6,7 @@
 'use client';
 import { useState } from 'react';
 import { ChevronDown, CircleAlert, CircleCheck } from 'lucide-react';
-import type { FlowIssue } from '@cowork/shared';
+import type { FlowIssue } from '@cowork/shared/flows';
 import { cn } from '@/lib/utils';
 import { useFlowEditor } from './flow-editor-state';
 

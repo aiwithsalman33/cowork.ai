@@ -1,8 +1,9 @@
 'use client';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -25,7 +26,7 @@ import {
   Workflow,
   Wrench,
 } from 'lucide-react';
-import type { ConversationDTO, MessageDTO } from '@cowork/shared';
+import type { ConversationDTO, MessageDTO } from '@cowork/shared/types';
 import { Button, IconButton } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, EmptyState, Skeleton } from '@/components/ui/misc';
@@ -33,31 +34,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { ChannelIcon, CHANNEL_LABEL } from '@/components/channel-badge';
 import { SendTemplateDialog } from '@/components/send-template-dialog';
 import { InboxFlowPanel } from '@/components/flows/inbox-flow-panel';
-import { get, patch, post } from '@/lib/api';
+import { ApiError, get, patch, post } from '@/lib/api';
+import { mergeThread, pollInterval, prependPage, type Thread, type ThreadDelta } from '@/lib/thread';
 import { useAction } from '@/lib/hooks';
 import { cn, timeAgo } from '@/lib/utils';
 
 type Filter = 'ALL' | 'TELEGRAM' | 'WHATSAPP';
-type Lead = {
-  name: string;
-  phone: string | null;
-  email: string | null;
-  interest: string | null;
-  notes: string | null;
-  createdAt: string;
-} | null;
-type Thread = {
-  conversation: ConversationDTO;
-  summary: string;
-  contact: {
-    profile: Record<string, string>;
-    summary: string;
-    tags: string[];
-    firstSeenAt: string;
-    lead: Lead;
-  };
-  messages: MessageDTO[];
-};
 
 const EMOJI = [
   '🙂',
@@ -251,7 +233,7 @@ function ProfilePanel({
             </p>
           )}
         </section>
-        <InboxFlowPanel conversationId={conversationId} />
+        <InboxFlowPanel conversationId={conversationId} data={data.flow} />
         <section>
           <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <Brain className="h-3.5 w-3.5" /> What the agent remembers
@@ -320,12 +302,32 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
   const [text, setText] = useState('');
   const [picking, setPicking] = useState(false);
   const [panel, setPanel] = useState(true);
+  // F5/B6: the first page is the newest 50 messages; every poll after that only asks for what is new
+  // (plus delivery-status changes and the side panel's details), every 5 s, or 15 s after 2 quiet minutes
+  const lastActivity = useRef(Date.now());
+  const firstPage = () => get<Thread>(`/conversations/${id}/messages?limit=50`);
   const { data, isLoading } = useQuery({
     queryKey: ['thread', id],
-    queryFn: () => get<Thread>(`/conversations/${id}/messages`),
-    refetchInterval: 5000,
+    queryFn: async () => {
+      const prev = qc.getQueryData<Thread>(['thread', id]);
+      const last = prev?.messages.at(-1)?.id;
+      if (!prev || !last) return firstPage();
+      try {
+        const delta = await get<ThreadDelta>(
+          `/conversations/${id}/messages?after=${encodeURIComponent(last)}`,
+        );
+        if (delta.messages.length || delta.reset) lastActivity.current = Date.now();
+        // merge into what is on screen now: "Load earlier" may have prepended a page meanwhile
+        return mergeThread(qc.getQueryData<Thread>(['thread', id]) ?? prev, delta);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 400) return firstPage();
+        throw err;
+      }
+    },
+    refetchInterval: () => pollInterval(lastActivity.current),
   });
   const refresh = () => {
+    lastActivity.current = Date.now();
     qc.invalidateQueries({ queryKey: ['thread', id] });
     qc.invalidateQueries({ queryKey: ['conversations'] });
   };
@@ -335,6 +337,34 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
       refresh();
     },
   });
+  // "Load earlier": prepend the previous 50 and keep the scroll position where the reader was
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const keepScroll = useRef<number | null>(null);
+  const loadEarlier = async () => {
+    const first = data?.messages[0];
+    if (!first || loadingEarlier) return;
+    setLoadingEarlier(true);
+    try {
+      const page = await get<{ messages: MessageDTO[]; hasMore: boolean }>(
+        `/conversations/${id}/messages?before=${encodeURIComponent(first.id)}&limit=50`,
+      );
+      const el = scroller.current;
+      keepScroll.current = el ? el.scrollHeight - el.scrollTop : null;
+      qc.setQueryData<Thread>(['thread', id], (prev) => (prev ? prependPage(prev, page) : prev));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not load earlier messages');
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
+  const firstId = data?.messages[0]?.id;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && keepScroll.current !== null) {
+      el.scrollTop = el.scrollHeight - keepScroll.current;
+      keepScroll.current = null;
+    }
+  }, [firstId]);
   // Braces matter: newer browsers return a Promise from scroll methods, and React would call it as a cleanup.
   const lastId = data?.messages.at(-1)?.id;
   useEffect(() => {
@@ -365,9 +395,9 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
     );
   const c = data.conversation;
   const isApi = c.channelType === 'WHATSAPP_CLOUD';
-  const lastIn = data.messages.findLast((m) => m.direction === 'IN');
-  const windowClosed =
-    isApi && (!lastIn || Date.now() - new Date(lastIn.createdAt).getTime() > 24 * 3_600_000);
+  // the newest customer message overall, also when it is older than the loaded page
+  const lastInAt = data.lastInboundAt;
+  const windowClosed = isApi && (!lastInAt || Date.now() - new Date(lastInAt).getTime() > 24 * 3_600_000);
   const offline = c.channelStatus !== 'CONNECTED' && !isApi;
   const submit = () => {
     if (text.trim() && !reply.isPending) reply.mutate(text.trim());
@@ -405,6 +435,13 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
             backgroundSize: '18px 18px',
           }}
         >
+          {data.hasMore && (
+            <div className="flex justify-center pb-2">
+              <Button variant="outline" size="sm" loading={loadingEarlier} onClick={() => void loadEarlier()}>
+                Load earlier messages
+              </Button>
+            </div>
+          )}
           {groups.map((g) => (
             <div key={g.day} className="space-y-2">
               <div className="sticky top-0 z-10 flex justify-center py-2">

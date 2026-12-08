@@ -1,4 +1,4 @@
-import type { User, ChannelType } from '@prisma/client';
+import { Prisma, type User, type ChannelType } from '@prisma/client';
 import type { PlanLimits } from '@cowork/shared';
 import { plan } from './plans.js';
 import { prisma } from '../db/client.js';
@@ -29,10 +29,21 @@ export function monthStart(now = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 }
 
+/**
+ * AI replies (OUT / ASSISTANT) of one tenant since a time. Raw SQL on purpose (B3): the enum values must
+ * be plain literals for Postgres to match the partial index "Message_ai_replies_idx"; Prisma's
+ * `CAST('OUT'::text AS "Direction")` does not, and the count would fall back to a wider index.
+ */
+export function aiRepliesSince(userId: string, since: Date) {
+  return Prisma.sql`
+    SELECT COUNT(*)::int AS n FROM "Message"
+    WHERE "userId" = ${userId} AND direction = 'OUT' AND role = 'ASSISTANT' AND "createdAt" >= ${since}`;
+}
+
+/** This month's AI replies (the plan quota): an index-only count on "Message_ai_replies_idx" (B3). */
 export async function messagesThisMonth(userId: string): Promise<number> {
-  return prisma.message.count({
-    where: { userId, direction: 'OUT', role: 'ASSISTANT', createdAt: { gte: monthStart() } },
-  });
+  const [row] = await prisma.$queryRaw<{ n: number }[]>(aiRepliesSince(userId, monthStart()));
+  return row?.n ?? 0;
 }
 
 export async function assertCanAddChannel(user: Pick<User, 'id' | 'plan'>, type: ChannelType) {

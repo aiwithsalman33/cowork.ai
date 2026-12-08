@@ -5,7 +5,7 @@
  */
 'use client';
 import { useRef } from 'react';
-import type { FlowNode } from '@cowork/shared';
+import type { FlowNode } from '@cowork/shared/flows';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

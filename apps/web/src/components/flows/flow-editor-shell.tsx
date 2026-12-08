@@ -9,13 +9,9 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
 import { GripVertical } from 'lucide-react';
-import {
-  flowVariables,
-  type ChannelDTO,
-  type FallbackPolicy,
-  type FlowDTO,
-  type TriggerType,
-} from '@cowork/shared';
+import { flowVariables } from '@cowork/shared/flow-editor';
+import type { FallbackPolicy, FlowDTO, TriggerType } from '@cowork/shared/flows';
+import type { ChannelDTO } from '@cowork/shared/types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

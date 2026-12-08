@@ -4,7 +4,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { env } from './config.js';
-import { loggerOptions } from './lib/logger.js';
+import { loggerOptions, RequestLogController } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
 import { captureError, tagRequest } from './lib/sentry.js';
 import { prisma } from './db/client.js';
@@ -12,10 +12,13 @@ import { authRoutes } from './routes/auth.js';
 import { registerRoutes } from './routes/index.js';
 import { wireHandlers } from './background.js';
 import { maintenanceOn, READ_ONLY, writeAllowedDuringMaintenance } from './services/maintenance.js';
+import { invalidateDashboard } from './services/dashboard-cache.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: loggerOptions,
+    // one line per request, info only for errors and slow responses (B8)
+    logController: new RequestLogController(),
     trustProxy:
       typeof env.TRUST_PROXY === 'number'
         ? (_addr: string, hop: number) => hop < (env.TRUST_PROXY as number)
@@ -38,6 +41,11 @@ export async function buildApp(): Promise<FastifyInstance> {
         'cache-control',
         req.method === 'GET' && path === '/api/public/plans' ? 'public, max-age=60' : 'private, no-store',
       );
+  });
+  // a tenant's own change (agent, keys, channels, knowledge, flows, replies…) shows on the dashboard at once (B2)
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.currentUser && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && reply.statusCode < 400)
+      invalidateDashboard(req.currentUser.id);
   });
   // read-only maintenance (M5): tenant writes pause; reads, sign-in, admin, webhooks keep working
   app.addHook('onRequest', async (req) => {

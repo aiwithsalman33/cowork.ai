@@ -334,6 +334,7 @@ model Conversation {
 
   @@unique([channelId, contactId])
   @@index([userId, lastMessageAt])
+  @@index([contactId])
 }
 
 model Message {
@@ -364,6 +365,9 @@ model Message {
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// Also: partial index "Message_ai_replies_idx" ON ("userId", "createdAt") WHERE direction = 'OUT' AND
+  /// role = 'ASSISTANT' (raw-SQL migration 20261222110000; Prisma cannot express it, so a generated
+  /// migration that drops it must be edited). Used by the AI-reply quota and per-customer limits.
 
   @@index([conversationId, createdAt])
   @@index([userId, createdAt])

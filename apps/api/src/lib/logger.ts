@@ -1,4 +1,5 @@
 import { pino, type LoggerOptions } from 'pino';
+import { LogController, type FastifyReply, type FastifyRequest } from 'fastify';
 import { env, isProd, isTest } from '../config.js';
 
 /** Paths that must never reach the logs. */
@@ -49,4 +50,33 @@ export function scrubSecrets(text: string): string {
     .replace(/\b(\d{6,}:)[A-Za-z0-9_-]{30,}\b/g, '$1…')
     .replace(/(whsec_)[A-Za-z0-9+/=]+/g, '$1…')
     .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1…');
+}
+
+/**
+ * B8 (docs/OPTIMIZATION.md): one line per request instead of Fastify's two, and only errors (≥ 400)
+ * and slow responses (> 1 s) at info; everything else (mostly polling) at debug.
+ */
+export function requestLogLevel(statusCode: number, responseTimeMs: number): 'info' | 'debug' {
+  return statusCode >= 400 || responseTimeMs > 1000 ? 'info' : 'debug';
+}
+
+/**
+ * Fastify's per-request log lines (B8): no "incoming request" line; one "request completed" line
+ * (method, path without query, status, responseTime, reqId) at the level above. Fastify's other
+ * internal logs (error handler, 404s, reply errors) keep their default behaviour.
+ */
+export class RequestLogController extends LogController {
+  override incomingRequest() {}
+
+  override requestCompleted(error: Error | null, request: FastifyRequest, reply: FastifyReply) {
+    const responseTime = reply.elapsedTime;
+    if (error) {
+      reply.log.error({ req: request, res: reply, err: error, responseTime }, 'request errored');
+      return;
+    }
+    reply.log[requestLogLevel(reply.statusCode, responseTime)](
+      { req: request, res: reply, responseTime },
+      'request completed',
+    );
+  }
 }

@@ -4,7 +4,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { env } from './config.js';
-import { loggerOptions } from './lib/logger.js';
+import { loggerOptions, RequestLogController } from './lib/logger.js';
 import { HttpError } from './lib/errors.js';
 import { captureError, tagRequest } from './lib/sentry.js';
 import { prisma } from './db/client.js';
@@ -17,6 +17,8 @@ import { invalidateDashboard } from './services/dashboard-cache.js';
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: loggerOptions,
+    // one line per request, info only for errors and slow responses (B8)
+    logController: new RequestLogController(),
     trustProxy:
       typeof env.TRUST_PROXY === 'number'
         ? (_addr: string, hop: number) => hop < (env.TRUST_PROXY as number)

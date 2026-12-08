@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { reqSerializer } from '../src/lib/logger.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { reqSerializer, RequestLogController, requestLogLevel } from '../src/lib/logger.js';
 import { call, getApp, signup } from './helpers.js';
 
 describe('request ids and log hygiene (M6, L3)', () => {
@@ -40,5 +41,34 @@ describe('request ids and log hygiene (M6, L3)', () => {
       url: '/api/integrations/google/callback',
       id: '1',
     });
+  });
+
+  it('logs one line per request: info for errors and slow responses, debug otherwise (B8)', async () => {
+    const ctl = new RequestLogController();
+    const log = { info: vi.fn(), debug: vi.fn(), error: vi.fn() };
+    const req = { method: 'GET', url: '/api/conversations?x=1', id: 'r1' } as unknown as FastifyRequest;
+    const reply = (statusCode: number, elapsedTime: number) =>
+      ({ statusCode, elapsedTime, log }) as unknown as FastifyReply;
+
+    ctl.incomingRequest(); // no "incoming request" line
+    ctl.requestCompleted(null, req, reply(200, 12)); // a poll
+    ctl.requestCompleted(null, req, reply(404, 3));
+    ctl.requestCompleted(null, req, reply(200, 1500)); // slow
+    expect(log.debug).toHaveBeenCalledTimes(1);
+    expect(log.info).toHaveBeenCalledTimes(2);
+    expect(log.debug.mock.calls[0]).toEqual([
+      { req, res: reply(200, 12), responseTime: 12 },
+      'request completed',
+    ]);
+    const err = new Error('boom');
+    ctl.requestCompleted(err, req, reply(500, 5));
+    expect(log.error).toHaveBeenCalledWith(expect.objectContaining({ err }), 'request errored');
+
+    expect(requestLogLevel(200, 12)).toBe('debug');
+    expect(requestLogLevel(304, 999)).toBe('debug');
+    expect(requestLogLevel(200, 1001)).toBe('info');
+    expect(requestLogLevel(400, 3)).toBe('info');
+    expect(requestLogLevel(404, 3)).toBe('info');
+    expect(requestLogLevel(500, 3)).toBe('info');
   });
 });

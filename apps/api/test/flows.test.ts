@@ -204,7 +204,18 @@ describe('flows: pipeline', () => {
     expect(tgSends().at(-1)!.text).toMatch(/What is your name/);
     expect((await runOf(s.userId))!.status).toBe('ACTIVE');
     expect((await call(s, 'POST', `/api/conversations/${convo.id}/flow/stop`)).json().stopped).toBe(1);
-    expect((await runOf(s.userId))!.status).toBe('CANCELLED');
+    const stopped = (await runOf(s.userId))!;
+    expect(stopped).toMatchObject({ status: 'CANCELLED', endReason: 'stopped_by_owner' });
+    expect(stopped.endedAt).toBeInstanceOf(Date);
+    // the pause and the stop are each recorded on the run's timeline (written in one batch, B9)
+    const events = await prisma.flowRunEvent.findMany({
+      where: { runId: stopped.id, type: { in: ['paused', 'end'] } },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(events.map((e) => [e.type, e.detail, e.userId])).toEqual([
+      ['paused', 'Owner replied', s.userId],
+      ['end', 'Stopped by owner', s.userId],
+    ]);
   });
 
   it('runs even when the channel AI switch is off, but not without an active plan', async () => {

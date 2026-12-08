@@ -8,9 +8,15 @@ export async function markExpiredTrials(now = new Date()) {
     where: { plan: 'TRIAL', trialEndsAt: { lte: now, gte: new Date(now.getTime() - 10 * 60_000) } },
     select: { id: true },
   });
+  if (!expired.length) return;
+  // one lookup for all of them instead of one per user (B9)
+  const logged = await prisma.eventLog.findMany({
+    where: { userId: { in: expired.map((u) => u.id) }, type: 'trial.expired' },
+    select: { userId: true },
+  });
+  const already = new Set(logged.map((e) => e.userId));
   for (const u of expired) {
-    const already = await prisma.eventLog.findFirst({ where: { userId: u.id, type: 'trial.expired' } });
-    if (!already) {
+    if (!already.has(u.id)) {
       await logEvent(
         u.id,
         'WARN',

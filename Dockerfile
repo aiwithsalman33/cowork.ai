@@ -1,6 +1,6 @@
 # CoWork AI — single production image (API + web in one container).
 # Normally built by GitHub Actions (.github/workflows/ci.yml, job "image") and pulled by the VPS.
-# Strictly sequential (one npm install, no parallel stages) so it can also build on 1 vCPU.
+# Strictly sequential (one npm install at a time, no parallel stages) so it can also build on 1 vCPU.
 FROM node:24-alpine AS build
 RUN apk add --no-cache openssl libc6-compat
 WORKDIR /app
@@ -21,8 +21,23 @@ ENV NODE_OPTIONS=--max-old-space-size=1024 LOW_MEMORY_BUILD=1 API_INTERNAL_URL=h
 RUN npm run build -w @cowork/shared \
  && cd apps/api && npx prisma generate && npm run build \
  && cd /app && npm run build -w @cowork/web \
- && npm prune --omit=dev --no-audit --no-fund \
  && rm -rf apps/web/.next/cache /root/.npm
+
+# ---------- API production dependencies only (docs/OPTIMIZATION.md B7) ----------
+# The web app runs from .next/standalone, which carries its own traced node_modules, so the runtime
+# needs only the API's and the shared package's production dependencies (no next, recharts, sharp …).
+# Built FROM build so it runs after it: still one install at a time.
+FROM build AS deps-api
+WORKDIR /deps
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/api/prisma apps/api/prisma
+RUN npm ci --omit=dev --workspace=@cowork/api --workspace=@cowork/shared --no-audit --no-fund \
+ && cd apps/api && npx prisma generate \
+ && mkdir -p /deps/apps/api/node_modules \
+ && rm -rf /root/.npm
 
 # ---------- runtime (only copies files: no install, no parallel work) ----------
 FROM node:24-alpine AS runtime
@@ -32,7 +47,8 @@ WORKDIR /app
 ARG SENTRY_RELEASE=dev
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 APP_RELEASE=${SENTRY_RELEASE}
 COPY --from=build /app/package.json ./
-COPY --from=build /app/node_modules ./node_modules
+COPY --from=deps-api /deps/node_modules ./node_modules
+COPY --from=deps-api /deps/apps/api/node_modules apps/api/node_modules
 COPY --from=build /app/packages/shared/package.json packages/shared/
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/apps/api/package.json apps/api/

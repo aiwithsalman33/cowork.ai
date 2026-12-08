@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Performance (docs/OPTIMIZATION.md)
+
+Same pages, data and API responses; everything below is faster or smaller.
+
+- **Smaller pages:** Sentry loads only when `NEXT_PUBLIC_SENTRY_DSN` is set, after the page is idle (early
+  errors are still caught). The web app imports `@cowork/shared` by subpath, so zod and dagre leave pages that
+  don't use them. Charts (recharts) and the ⌘K palette (cmdk) load when needed. First-load JS: landing
+  337 → 198 KB gz, dashboard 495 → 229, admin 501 → 225, inbox 381 → 241, login 275 → 193.
+- **Cheaper inbox polling:** the open chat loads 50 messages ("Load earlier messages" for more) and then polls
+  only for new messages and status changes. The flow side panel no longer polls on its own. New optional
+  query params on `GET /api/conversations/:id/messages`: `limit`, `before`, `after` (no params = unchanged).
+- **Faster queries:** `Conversation.lastMessageDirection` (backfilled) replaces the per-poll scan for
+  "needs reply". The dashboard reads Message numbers in one SQL pass and is cached for 60 s (dropped on any
+  change by the tenant or to the plan). The admin overview's Message totals are cached for 60 s. Owner
+  pause/stop of flow runs and the trial-expiry job batch their writes and lookups.
+- **Database (additive):** column `Conversation.lastMessageDirection`; indexes `Conversation(contactId)`,
+  `Message(createdAt)` and the partial `Message_ai_replies_idx`, all built `CONCURRENTLY` (see DEPLOY.md if
+  one fails half-way).
+- **Slimmer image:** the runtime image carries only the API's production packages (1.79 GB → 1.19 GB).
+- **Quieter logs:** one line per request; info only for errors and responses over 1 s (`LOG_LEVEL=debug` for all).
+- Removed the unused `@radix-ui/react-avatar` dependency. Web unit tests (`npm test -w @cowork/web`) run in CI.
+
 ### Affiliate coupons and signup source
 
 - **Admin → Coupons & affiliates:** create a coupon per affiliate (own or generated code, % off up to 90, optional

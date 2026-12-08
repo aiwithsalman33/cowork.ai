@@ -321,7 +321,7 @@ Conversation 1─* Message           (one conversation per channel + contact)
 
 **Contact** — customer per channel type: `userId, channelType, externalId (chat id / wa id / jid), name?, phone?, profile JSON, summary, messageCount, firstSeenAt, lastSeenAt, updatedAt`. Unique (userId, channelType, externalId).
 
-**Conversation** — `userId, channelId, contactId, summary, summarizedUntil?, lastMessageAt, lastMessage?, messageCount, createdAt`. Unique (channelId, contactId). Index (userId, lastMessageAt).
+**Conversation** — `userId, channelId, contactId, summary, summarizedUntil?, lastMessageAt, lastMessage?, lastMessageDirection?, messageCount, createdAt`. Unique (channelId, contactId). Index (userId, lastMessageAt), (contactId). `lastMessageDirection` (IN / OUT, null for a chat with no messages) is the direction of the chat's newest message: written with every inbound message and, in the same transaction as the message row, with every AI, owner, template and flow message; the inbox's `needsReply` reads it instead of scanning messages.
 
 **Message**
 
@@ -339,6 +339,8 @@ Conversation 1─* Message           (one conversation per channel + contact)
 | replyToId                                               | text?         | outbound reply → inbound id                                                 |
 | processedAt, createdAt                                  | timestamp     |                                                                             |
 | Index (conversationId, createdAt), (userId, createdAt). |
+
+More Message indexes: (createdAt) for the admin overview, and the partial index `Message_ai_replies_idx` on (userId, createdAt) WHERE direction = OUT AND role = ASSISTANT for the monthly AI-reply quota and the per-customer limit (raw SQL, `CREATE INDEX CONCURRENTLY` in its own migration; Prisma cannot express partial indexes).
 
 **Appointment** — `userId, contactId?, customerName, customerPhone?, customerEmail?, title, notes?, startsAt, endsAt, status, googleEventId?, createdAt`.
 
@@ -404,10 +406,20 @@ All tenant routes require the session cookie (or `Authorization: Bearer`) and CS
 | Skills    | `GET skills`, `POST skills`, `PUT skills/:id`, `DELETE skills/:id`                                                                                                                                                   |
 | Channels  | `GET channels`, `POST channels/telegram`, `POST channels/whatsapp-qr`, `POST channels/whatsapp-cloud`, `GET channels/:id/qr`, `PATCH channels/:id` (aiEnabled), `POST channels/:id/reconnect`, `DELETE channels/:id` |
 | Templates | `GET channels/:id/templates`, `POST channels/:id/templates/sync`, `POST channels/:id/templates`, `PATCH channels/:id/templates/:tplId`                                                                               |
-| Inbox     | `GET conversations`, `GET conversations/:id/messages`, `POST conversations/:id/reply`, `POST conversations/:id/template`, `POST conversations/start`                                                                 |
+| Inbox     | `GET conversations`, `GET conversations/:id/messages` (optional `limit`, `before`, `after`, see below), `POST conversations/:id/reply`, `POST conversations/:id/template`, `POST conversations/start`                |
 | Other     | `GET/PATCH appointments`, `GET leads`, `GET learning`, `DELETE learning/:id`, `GET logs`                                                                                                                             |
 | Google    | `GET/DELETE integrations/google`, `PUT …/credentials`, `POST …/connect`, `GET …/callback`, `PUT …/settings`, `GET/POST/DELETE sheets`, `GET sheets/:id/preview`                                                      |
 | Billing   | `GET billing`, `POST billing/coupon`, `POST billing/checkout`, `GET billing/orders/:orderId`                                                                                                                         |
+
+**Thread pages** (`GET /api/conversations/:id/messages`). Without query parameters the response is unchanged: `{conversation, summary, contact, messages}` with the newest 300 messages, oldest first. Optional parameters (a message id must belong to this chat, else 400; `after` with `before` is 400):
+
+- `limit=N` (1–300): the newest N messages, plus `hasMore` (older ones exist), `flow` (the same object as `GET conversations/:id/flow`) and `lastInboundAt` (the customer's newest message, for the 24-hour rule).
+- `before=<id>` (with `limit`, default 50): `{messages, hasMore}`, the messages just before that one ("Load earlier").
+- `after=<id>`: what the open chat polls with. The conversation, contact, summary, `flow` and `lastInboundAt`, the messages strictly newer than that one (up to 300), and `updates`: the 20 newest messages up to and including that one, so delivery-status changes (SENT → FAILED) still arrive. If more than 300 are newer, the newest page comes back with `reset: true`.
+
+The inbox loads 50 messages, then polls with `after` every 5 s while the chat is active (15 s after 2 quiet minutes). The flow side panel reads `flow` from that poll instead of polling on its own.
+
+**Caching.** `GET /api/dashboard` is cached per tenant for 60 s in the API process (`services/dashboard-cache.ts`). An entry is dropped when the user row changes (plan, trial, payment, approval: the key includes `User.updatedAt`), after any successful tenant write (non-GET), when a channel connects or disconnects in the background, and when the plan settings are edited. It also never outlives the trial end or paid period. The admin overview caches its all-tenant Message totals (series, 7-day counts, 30-day tokens) for 60 s; its live counters (failed replies, payments, approvals) are not cached. Both caches are per process; the app runs as one API process.
 
 **Public** `/api/public`: `GET plans` (incl. `billingEnabled`), `GET coupons/:code`, `POST contact`.
 

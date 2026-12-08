@@ -308,20 +308,24 @@ model Contact {
 }
 
 model Conversation {
-  id              String    @id @default(cuid())
-  userId          String
-  channelId       String
-  contactId       String
-  summary         String    @default("")
-  summarizedUntil DateTime?
-  lastMessageAt   DateTime  @default(now())
-  lastMessage     String?
-  messageCount    Int       @default(0)
+  id                   String     @id @default(cuid())
+  userId               String
+  channelId            String
+  contactId            String
+  summary              String     @default("")
+  summarizedUntil      DateTime?
+  lastMessageAt        DateTime   @default(now())
+  lastMessage          String?
+  /**
+   * direction of the newest message (the inbox's "needs reply"); set wherever messages are created
+   */
+  lastMessageDirection Direction?
+  messageCount         Int        @default(0)
   /**
    * set by a flow human handoff: the AI stays quiet until then
    */
-  aiPausedUntil   DateTime?
-  createdAt       DateTime  @default(now())
+  aiPausedUntil        DateTime?
+  createdAt            DateTime   @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel  Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)

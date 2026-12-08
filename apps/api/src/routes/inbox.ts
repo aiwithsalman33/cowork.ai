@@ -10,7 +10,7 @@ import {
 import { authenticate, user } from '../plugins/auth.js';
 import { parse } from '../lib/validate.js';
 import { badRequest, notFound, paymentRequired } from '../lib/errors.js';
-import { toConversationDTO } from '../services/dto.js';
+import { conversationListSelect, toConversationDTO } from '../services/dto.js';
 import { openCloudConversation, sendOwnerReply, sendOwnerTemplate } from '../services/pipeline.js';
 import { plan } from '../services/plans.js';
 
@@ -44,30 +44,21 @@ export async function inboxRoutes(app: FastifyInstance) {
             }
           : {}),
       },
-      include: { contact: true, channel: true },
+      select: conversationListSelect,
       orderBy: { lastMessageAt: 'desc' },
       take: 40,
       ...(q.cursor ? { skip: 1, cursor: { id: q.cursor } } : {}),
     });
-    const ids = rows.map((r) => r.id);
-    const [lastMsgs, runs] = await Promise.all([
-      req.db.message.findMany({
-        where: { conversationId: { in: ids } },
-        orderBy: { createdAt: 'desc' },
-        distinct: ['conversationId'],
-        select: { conversationId: true, direction: true },
-      }),
-      req.db.flowRun.findMany({
-        where: { conversationId: { in: ids }, status: 'ACTIVE' },
-        select: { conversationId: true },
-      }),
-    ]);
-    const lastDir = new Map(lastMsgs.map((m) => [m.conversationId, m.direction]));
+    const runs = await req.db.flowRun.findMany({
+      where: { conversationId: { in: rows.map((r) => r.id) }, status: 'ACTIVE' },
+      select: { conversationId: true },
+    });
     const flowing = new Set(runs.map((r) => r.conversationId));
     return {
       conversations: rows.map((r) => ({
         ...toConversationDTO(r),
-        needsReply: lastDir.get(r.id) === 'IN',
+        // direction of the chat's newest message, kept on the conversation row (B1)
+        needsReply: r.lastMessageDirection === 'IN',
         flowActive: flowing.has(r.id),
         tags: r.contact.tags,
       })),

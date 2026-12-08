@@ -25,6 +25,7 @@ import { canReply } from './plan.js';
 import { logEvent } from './audit.js';
 import { shouldSummarize } from './memory.js';
 import { handleInboundFlows, pauseRunsForOwner } from './flows.js';
+import { lastOut } from './conversations.js';
 
 const FALLBACK_REPLY = 'Thanks for your message! Our team will get back to you shortly.';
 const MAX_ATTEMPTS = 4;
@@ -93,7 +94,12 @@ export async function ingestInbound(
   }
   await prisma.conversation.update({
     where: { id: conversation.id },
-    data: { lastMessageAt: now, lastMessage: msg.text.slice(0, 200), messageCount: { increment: 1 } },
+    data: {
+      lastMessageAt: now,
+      lastMessage: msg.text.slice(0, 200),
+      lastMessageDirection: 'IN',
+      messageCount: { increment: 1 },
+    },
   });
   await enqueueInbound(messageId);
   return { duplicate: false, messageId };
@@ -112,22 +118,25 @@ async function recordOutbound(params: {
   /** custom sender (e.g. a WhatsApp template); defaults to a plain text message */
   send?: () => Promise<string>;
 }) {
-  const out = await prisma.message.create({
-    data: {
-      userId: params.channel.userId,
-      conversationId: params.conversationId,
-      direction: 'OUT',
-      role: params.role,
-      content: params.text,
-      status: 'PROCESSING',
-      replyToId: params.replyToId ?? null,
-      tokensIn: params.tokensIn ?? 0,
-      tokensOut: params.tokensOut ?? 0,
-      toolCalls: params.toolCalls?.length
-        ? (params.toolCalls as unknown as Prisma.InputJsonValue)
-        : undefined,
-    },
-  });
+  const [out] = await prisma.$transaction([
+    prisma.message.create({
+      data: {
+        userId: params.channel.userId,
+        conversationId: params.conversationId,
+        direction: 'OUT',
+        role: params.role,
+        content: params.text,
+        status: 'PROCESSING',
+        replyToId: params.replyToId ?? null,
+        tokensIn: params.tokensIn ?? 0,
+        tokensOut: params.tokensOut ?? 0,
+        toolCalls: params.toolCalls?.length
+          ? (params.toolCalls as unknown as Prisma.InputJsonValue)
+          : undefined,
+      },
+    }),
+    lastOut(params.conversationId),
+  ]);
   let externalId: string;
   try {
     externalId = await (params.send ? params.send() : sendText(params.channel, params.to, params.text));

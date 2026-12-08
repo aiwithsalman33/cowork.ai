@@ -1,4 +1,4 @@
-import type { Channel, Contact, Conversation } from '@prisma/client';
+import type { Channel, Contact, Conversation, Prisma } from '@prisma/client';
 import type { ChannelDTO, ConversationDTO } from '@cowork/shared';
 import { env } from '../config.js';
 
@@ -31,7 +31,27 @@ export function toChannelDTO(c: Channel): ChannelDTO {
   };
 }
 
-export function toConversationDTO(c: Conversation & { contact: Contact; channel: Channel }): ConversationDTO {
+/** Only the columns a ConversationDTO needs: no contact memory, no channel credentials (B1). */
+export const conversationListSelect = {
+  id: true,
+  channelId: true,
+  lastMessage: true,
+  lastMessageAt: true,
+  lastMessageDirection: true,
+  messageCount: true,
+  contact: { select: { id: true, name: true, externalId: true, phone: true, blockedAt: true, tags: true } },
+  channel: { select: { status: true, type: true, name: true } },
+} satisfies Prisma.ConversationSelect;
+
+type ConversationRow = Pick<
+  Conversation,
+  'id' | 'channelId' | 'lastMessage' | 'lastMessageAt' | 'messageCount'
+> & {
+  contact: Pick<Contact, 'id' | 'name' | 'externalId' | 'phone' | 'blockedAt'>;
+  channel: Pick<Channel, 'status' | 'type' | 'name'>;
+};
+
+export function toConversationDTO(c: ConversationRow): ConversationDTO {
   return {
     id: c.id,
     channelId: c.channelId,

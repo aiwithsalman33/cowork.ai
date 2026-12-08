@@ -22,6 +22,7 @@ import {
   type FallbackConfig,
 } from '@cowork/shared';
 import { prisma } from '../db/client.js';
+import { lastOut } from './conversations.js';
 import { logger, scrubSecrets } from '../lib/logger.js';
 import { interactiveText, sendInteractive, sendText } from '../channels/index.js';
 import { logEvent } from './audit.js';
@@ -58,17 +59,20 @@ async function event(runId: string, userId: string, type: string, nodeKey: strin
 /* ---------------- sending ---------------- */
 
 async function sendFlowMessage(ctx: Ctx, runId: string, text: string, send: () => Promise<string>) {
-  const out = await prisma.message.create({
-    data: {
-      userId: ctx.channel.userId,
-      conversationId: ctx.conversation.id,
-      direction: 'OUT',
-      role: 'SYSTEM',
-      content: text.slice(0, 4000),
-      status: 'PROCESSING',
-      flowRunId: runId,
-    },
-  });
+  const [out] = await prisma.$transaction([
+    prisma.message.create({
+      data: {
+        userId: ctx.channel.userId,
+        conversationId: ctx.conversation.id,
+        direction: 'OUT',
+        role: 'SYSTEM',
+        content: text.slice(0, 4000),
+        status: 'PROCESSING',
+        flowRunId: runId,
+      },
+    }),
+    lastOut(ctx.conversation.id),
+  ]);
   try {
     const externalId = await send();
     await prisma.message.update({

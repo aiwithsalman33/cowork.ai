@@ -102,7 +102,12 @@ export async function buildTemplateTool(params: {
       });
       await prisma.conversation.update({
         where: { id: params.conversationId },
-        data: { lastMessageAt: new Date(), lastMessage: text.slice(0, 200), messageCount: { increment: 1 } },
+        data: {
+          lastMessageAt: new Date(),
+          lastMessage: text.slice(0, 200),
+          lastMessageDirection: 'OUT',
+          messageCount: { increment: 1 },
+        },
       });
       await logEvent(channel.userId, 'INFO', 'tool.send_whatsapp_template', `Agent sent template ${t.name}`);
       return { ok: true, sent: t.name };

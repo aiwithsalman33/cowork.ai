@@ -165,7 +165,10 @@ export async function seedDemo() {
           createdAt: new Date(start.getTime() - (msgs.length - k) * 60_000),
         },
       });
-    await prisma.conversation.update({ where: { id: convo.id }, data: { lastMessage: a.slice(0, 200) } });
+    await prisma.conversation.update({
+      where: { id: convo.id },
+      data: { lastMessage: a.slice(0, 200), lastMessageDirection: 'OUT' },
+    });
     if (i < 8)
       await prisma.lead.create({
         data: {

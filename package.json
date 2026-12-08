@@ -10,7 +10,7 @@
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "npm test -w @cowork/api",
+    "test": "npm test -w @cowork/api && npm test -w @cowork/web",
     "test:e2e": "npm run test:e2e -w @cowork/web",
     "dev:api": "npm run dev -w @cowork/api",
     "dev:web": "npm run dev -w @cowork/web",

@@ -9,6 +9,7 @@ import { parseFailures, parseWebhook, verifySignature } from '../channels/whatsa
 import { cloudConfig } from '../channels/index.js';
 import { ingestInbound, markUndelivered } from '../services/pipeline.js';
 import { logEvent } from '../services/audit.js';
+import { invalidateDashboard } from '../services/dashboard-cache.js';
 
 const params = z.object({ channelId: z.string().min(1).max(40) });
 
@@ -83,11 +84,13 @@ export async function webhookRoutes(app: FastifyInstance) {
     }
     const inbound = parseWebhook(req.body, cfg.phoneNumberId);
     // a real customer message proves the webhook works, even if Meta's verify call came earlier
-    if (inbound.length && channel.status !== 'CONNECTED')
+    if (inbound.length && channel.status !== 'CONNECTED') {
       await prisma.channel.update({
         where: { id: channel.id },
         data: { status: 'CONNECTED', connectedAt: channel.connectedAt ?? new Date(), lastError: null },
       });
+      invalidateDashboard(channel.userId);
+    }
     for (const msg of inbound) await ingestInbound(channel, msg);
     for (const f of parseFailures(req.body, cfg.phoneNumberId)) await markUndelivered(channel, f.id, f.error);
     return { ok: true };

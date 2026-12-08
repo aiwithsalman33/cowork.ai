@@ -14,6 +14,7 @@ import {
 } from '@cowork/shared';
 import { prisma } from '../db/client.js';
 import { logger } from '../lib/logger.js';
+import { clearDashboardCache } from './dashboard-cache.js';
 
 let current: Record<PlanId, PlanDef> = { ...PLANS };
 let timer: NodeJS.Timeout | null = null;
@@ -47,6 +48,7 @@ export async function refreshPlans() {
     });
   }
   current = next;
+  clearDashboardCache(); // limits may have changed (B2)
 }
 
 export async function startPlanRefresh() {

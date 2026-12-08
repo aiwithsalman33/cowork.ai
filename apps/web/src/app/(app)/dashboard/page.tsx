@@ -287,7 +287,7 @@ export default function DashboardPage() {
   const { data: d, isLoading } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => get<DashboardDTO>('/dashboard'),
-    refetchInterval: 30_000,
+    refetchInterval: 60_000, // only while the tab is visible (React Query default); the API caches 60 s
   });
   const first = me?.name?.split(' ')[0] ?? '';
   const hour = new Date().getHours();

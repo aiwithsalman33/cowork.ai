@@ -12,6 +12,7 @@ import { authRoutes } from './routes/auth.js';
 import { registerRoutes } from './routes/index.js';
 import { wireHandlers } from './background.js';
 import { maintenanceOn, READ_ONLY, writeAllowedDuringMaintenance } from './services/maintenance.js';
+import { invalidateDashboard } from './services/dashboard-cache.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -38,6 +39,11 @@ export async function buildApp(): Promise<FastifyInstance> {
         'cache-control',
         req.method === 'GET' && path === '/api/public/plans' ? 'public, max-age=60' : 'private, no-store',
       );
+  });
+  // a tenant's own change (agent, keys, channels, knowledge, flows, replies…) shows on the dashboard at once (B2)
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.currentUser && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && reply.statusCode < 400)
+      invalidateDashboard(req.currentUser.id);
   });
   // read-only maintenance (M5): tenant writes pause; reads, sign-in, admin, webhooks keep working
   app.addHook('onRequest', async (req) => {

@@ -371,6 +371,8 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@index([userId, createdAt])
+  /// admin overview (all tenants, last 30 days); built CONCURRENTLY in migration 20261222120000
+  @@index([createdAt])
 }
 
 model Appointment {

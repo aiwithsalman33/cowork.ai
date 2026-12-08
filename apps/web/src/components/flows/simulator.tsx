@@ -1,17 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, List, RotateCcw, Send } from 'lucide-react';
-import {
-  escapeKind,
-  initialState,
-  step,
-  type FallbackConfig,
-  type FallbackPolicy,
-  type FlowAction,
-  type FlowGraph,
-  type RunState,
-  type RunStatus,
-} from '@cowork/shared';
+import { escapeKind, initialState, step, type FlowAction, type RunState } from '@cowork/shared/flow-engine';
+import type { FallbackConfig } from '@cowork/shared/flow-fallback';
+import type { FallbackPolicy, FlowGraph, RunStatus } from '@cowork/shared/flows';
 import { IconButton } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 

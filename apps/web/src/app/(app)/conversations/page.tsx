@@ -25,7 +25,7 @@ import {
   Workflow,
   Wrench,
 } from 'lucide-react';
-import type { ConversationDTO, MessageDTO } from '@cowork/shared';
+import type { ConversationDTO, MessageDTO } from '@cowork/shared/types';
 import { Button, IconButton } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, EmptyState, Skeleton } from '@/components/ui/misc';

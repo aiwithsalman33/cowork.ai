@@ -1,7 +1,7 @@
 'use client';
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { MeDTO } from '@cowork/shared';
+import type { MeDTO } from '@cowork/shared/types';
 import { api, ApiError, get } from './api';
 
 export function useMe() {

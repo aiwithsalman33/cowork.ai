@@ -10,7 +10,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { PRODUCT_FIELDS, type KnowledgePurpose, type ProductColumnMap } from '@cowork/shared';
+import { PRODUCT_FIELDS, type ProductColumnMap } from '@cowork/shared/constants';
+import type { KnowledgePurpose } from '@cowork/shared/schemas';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

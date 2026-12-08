@@ -17,7 +17,7 @@ import {
   BarChart3,
   Check,
 } from 'lucide-react';
-import { dagreLayout } from '@cowork/shared';
+import { dagreLayout } from '@cowork/shared/flow-layout';
 import { useReactFlow } from '@xyflow/react';
 import { Button, IconButton } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

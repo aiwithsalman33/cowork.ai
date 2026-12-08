@@ -16,7 +16,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
-import { BRAND, whatsappLink } from '@cowork/shared';
+import { BRAND, whatsappLink } from '@cowork/shared/brand';
 import { PricingCards } from '@/components/landing/pricing-cards';
 import { Logo } from '@/components/brand';
 import { GoogleLogo } from '@/components/google-logos';

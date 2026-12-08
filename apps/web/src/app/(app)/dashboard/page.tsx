@@ -31,7 +31,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
-import type { DashboardDTO } from '@cowork/shared';
+import type { DashboardDTO } from '@cowork/shared/types';
 import { Button } from '@/components/ui/button';
 import { Avatar, EmptyState, Skeleton } from '@/components/ui/misc';
 import { ChannelIcon, CHANNEL_LABEL } from '@/components/channel-badge';

@@ -3,7 +3,7 @@ import '@xyflow/react/dist/style.css';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import type { FlowDTO } from '@cowork/shared';
+import type { FlowDTO } from '@cowork/shared/flows';
 import { Skeleton } from '@/components/ui/misc';
 import { FlowEditorShell } from '@/components/flows/flow-editor-shell';
 import { get } from '@/lib/api';

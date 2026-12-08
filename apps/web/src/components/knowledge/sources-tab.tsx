@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { KnowledgeDocumentDTO } from '@cowork/shared';
+import type { KnowledgeDocumentDTO } from '@cowork/shared/types';
 import { StatusPill, Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Button, IconButton } from '@/components/ui/button';

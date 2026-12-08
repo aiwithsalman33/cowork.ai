@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pause, Play, Square, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import type { FlowDTO } from '@cowork/shared';
+import type { FlowDTO } from '@cowork/shared/flows';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

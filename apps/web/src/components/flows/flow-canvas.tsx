@@ -25,17 +25,15 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import { Map as MapIcon, Plus } from 'lucide-react';
+import { CARD_WIDTH, dagreLayout, shouldAutoLayout } from '@cowork/shared/flow-layout';
 import {
-  CARD_WIDTH,
   NODE_TYPES,
   deriveCanvasEdges,
-  dagreLayout,
   outgoingSlots,
-  shouldAutoLayout,
   type FlowNode,
   type NodeConfig,
   type NodeType,
-} from '@cowork/shared';
+} from '@cowork/shared/flows';
 import { cn } from '@/lib/utils';
 import {
   DropdownMenu,

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Mail, Phone, Search, UserPlus } from 'lucide-react';
-import type { ChannelType } from '@cowork/shared';
+import type { ChannelType } from '@cowork/shared/types';
 import { PageHeader, EmptyState, Avatar, Skeleton } from '@/components/ui/misc';
 import { Button } from '@/components/ui/button';
 import { DataTable, Sheet } from '@/components/ui/data';

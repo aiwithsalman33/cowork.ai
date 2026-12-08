@@ -1,5 +1,5 @@
 'use client';
-import type { PaymentDTO, PaymentStatus } from '@cowork/shared';
+import type { PaymentDTO, PaymentStatus } from '@cowork/shared/types';
 import { StatusPill, type BadgeVariant } from '@/components/ui/badge';
 
 const STATUS: Record<PaymentStatus, { label: string; variant: BadgeVariant }> = {

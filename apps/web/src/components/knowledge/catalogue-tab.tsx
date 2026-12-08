@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ImageOff, Package, Plus, Search } from 'lucide-react';
-import type { ProductDTO } from '@cowork/shared';
+import type { ProductDTO } from '@cowork/shared/types';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { EmptyState, Skeleton } from '@/components/ui/misc';

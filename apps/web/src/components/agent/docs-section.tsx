@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { GoogleLogo } from '@/components/google-logos';
-import type { GoogleStatusDTO } from '@cowork/shared';
+import type { GoogleStatusDTO } from '@cowork/shared/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

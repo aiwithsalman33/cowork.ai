@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { Message, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { MessageDTO } from '@cowork/shared';
 import {
@@ -13,8 +14,46 @@ import { badRequest, notFound, paymentRequired } from '../lib/errors.js';
 import { conversationListSelect, toConversationDTO } from '../services/dto.js';
 import { openCloudConversation, sendOwnerReply, sendOwnerTemplate } from '../services/pipeline.js';
 import { plan } from '../services/plans.js';
+import { conversationFlowState } from '../services/flow-panel.js';
 
 const idParam = z.object({ id: z.string().min(1) });
+const threadQuerySchema = z
+  .object({
+    after: z.string().min(1).max(64).optional(),
+    before: z.string().min(1).max(64).optional(),
+    limit: z.coerce.number().int().min(1).max(300).optional(),
+  })
+  .refine((q) => !(q.after && q.before), { message: 'Use after or before, not both' });
+
+/** The conversation row as the open chat needs it: no channel credentials (F5/B6). */
+const threadConversationSelect = {
+  ...conversationListSelect,
+  summary: true,
+  contactId: true,
+  aiPausedUntil: true,
+  contact: {
+    select: {
+      ...conversationListSelect.contact.select,
+      profile: true,
+      summary: true,
+      firstSeenAt: true,
+    },
+  },
+} satisfies Prisma.ConversationSelect;
+
+function toMessageDTO(m: Message): MessageDTO {
+  return {
+    id: m.id,
+    direction: m.direction,
+    role: m.role,
+    content: m.content,
+    status: m.status,
+    error: m.direction === 'OUT' ? m.error : null,
+    createdAt: m.createdAt.toISOString(),
+    toolCalls: (m.toolCalls as { name: string; ok: boolean }[] | null) ?? null,
+    flow: !!m.flowRunId,
+  };
+}
 
 /** Conversations, appointments, leads, learning (memory) and logs for the tenant. */
 export async function inboxRoutes(app: FastifyInstance) {
@@ -66,31 +105,49 @@ export async function inboxRoutes(app: FastifyInstance) {
     };
   });
 
+  /**
+   * The open chat. Without query params: the newest 300 messages, exactly as before.
+   * Optional (docs/OPTIMIZATION.md F5/B6):
+   *  - limit=N           newest N messages, plus hasMore, the flow panel state and lastInboundAt;
+   *  - before=<id>       the page of (limit, default 50) messages older than that message ("Load earlier");
+   *  - after=<id>        only messages newer than that message (the 5 s poll), plus `updates`: the 20
+   *                      latest messages up to it, so delivery ticks / failures still arrive.
+   */
   app.get('/conversations/:id/messages', async (req) => {
     const { id } = parse(idParam, req.params);
-    const convo = await req.db.conversation.findFirst({
-      where: { id },
-      include: { contact: true, channel: true },
-    });
+    const q = parse(threadQuerySchema, req.query);
+    const convo = await req.db.conversation.findFirst({ where: { id }, select: threadConversationSelect });
     if (!convo) throw notFound('Conversation not found');
-    const messages = await req.db.message.findMany({
-      where: { conversationId: id, NOT: { content: { startsWith: '[memory]' } } },
-      orderBy: { createdAt: 'desc' }, // the newest 300, shown oldest first
-      take: 300,
-    });
-    messages.reverse();
-    const dto: MessageDTO[] = messages.map((m) => ({
-      id: m.id,
-      direction: m.direction,
-      role: m.role,
-      content: m.content,
-      status: m.status,
-      error: m.direction === 'OUT' ? m.error : null,
-      createdAt: m.createdAt.toISOString(),
-      toolCalls: (m.toolCalls as { name: string; ok: boolean }[] | null) ?? null,
-      flow: !!m.flowRunId,
-    }));
-    return {
+    const visible = { conversationId: id, NOT: { content: { startsWith: '[memory]' } } };
+
+    const anchorId = q.after ?? q.before;
+    const anchor = anchorId
+      ? await req.db.message.findFirst({
+          where: { id: anchorId, conversationId: id },
+          select: { createdAt: true },
+        })
+      : null;
+    if (anchorId && !anchor) throw badRequest('Unknown message for this conversation');
+    // (createdAt, id) is a total order, so pages never skip or repeat a message
+    const newer = anchor && {
+      OR: [{ createdAt: { gt: anchor.createdAt } }, { createdAt: anchor.createdAt, id: { gt: anchorId! } }],
+    };
+    const notNewer = anchor && {
+      OR: [{ createdAt: { lt: anchor.createdAt } }, { createdAt: anchor.createdAt, id: { lte: anchorId! } }],
+    };
+    const desc = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+
+    if (q.before) {
+      const limit = q.limit ?? 50;
+      const rows = await req.db.message.findMany({
+        where: { ...visible, AND: [notNewer!, { NOT: { id: q.before } }] },
+        orderBy: desc,
+        take: limit + 1,
+      });
+      return { messages: rows.slice(0, limit).reverse().map(toMessageDTO), hasMore: rows.length > limit };
+    }
+
+    const details = async () => ({
       conversation: toConversationDTO(convo),
       summary: convo.summary,
       contact: {
@@ -104,8 +161,57 @@ export async function inboxRoutes(app: FastifyInstance) {
           select: { name: true, phone: true, email: true, interest: true, notes: true, createdAt: true },
         }),
       },
-      messages: dto,
+    });
+    const extras = async () => {
+      const [flow, lastIn] = await Promise.all([
+        conversationFlowState(req.db, id, convo.aiPausedUntil),
+        req.db.message.findFirst({
+          where: { conversationId: id, direction: 'IN' },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        }),
+      ]);
+      return { flow, lastInboundAt: lastIn?.createdAt.toISOString() ?? null };
     };
+
+    if (q.after) {
+      const [rows, recent] = await Promise.all([
+        req.db.message.findMany({
+          where: { ...visible, AND: [newer!] },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          take: 301,
+        }),
+        req.db.message.findMany({ where: { ...visible, AND: [notNewer!] }, orderBy: desc, take: 20 }),
+      ]);
+      if (rows.length <= 300)
+        return {
+          ...(await details()),
+          ...(await extras()),
+          messages: rows.map(toMessageDTO),
+          updates: recent.reverse().map(toMessageDTO),
+        };
+      // far behind (e.g. a laptop waking up): start over from the newest page
+    }
+
+    if (q.limit || q.after) {
+      const limit = q.limit ?? 50;
+      const rows = await req.db.message.findMany({ where: visible, orderBy: desc, take: limit + 1 });
+      return {
+        ...(await details()),
+        ...(await extras()),
+        messages: rows.slice(0, limit).reverse().map(toMessageDTO),
+        hasMore: rows.length > limit,
+        ...(q.after ? { reset: true } : {}),
+      };
+    }
+
+    const messages = await req.db.message.findMany({
+      where: visible,
+      orderBy: { createdAt: 'desc' }, // the newest 300, shown oldest first
+      take: 300,
+    });
+    messages.reverse();
+    return { ...(await details()), messages: messages.map(toMessageDTO) };
   });
 
   app.post(

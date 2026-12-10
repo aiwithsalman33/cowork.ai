@@ -131,16 +131,61 @@ per `webhook-id` and processed on the `billing-event` queue; the endpoint answer
 
 ## Database connections
 
-Postgres runs with `max_connections=40`. Budget:
+Postgres runs with `max_connections=30`. Budget:
 
 | User                                                           | Connections |
 | -------------------------------------------------------------- | ----------- |
 | App queries (Prisma, `connection_limit=8` in `DATABASE_URL`)   | 8           |
-| Queue (pg-boss pool, default max 10)                           | 10          |
+| Queue (pg-boss pool, `QUEUE_DB_POOL=4`)                        | 4           |
+| Queue LISTEN/NOTIFY listener (instant pickup of new messages)  | 1           |
 | Migrations at start, backup `pg_dump`, an admin `psql` session | ~3          |
-| Headroom                                                       | ~19         |
+| Headroom                                                       | ~14         |
 
-If you raise Prisma's `connection_limit`, keep the total under 40 or raise `max_connections` in `docker-compose.prod.yml` (each connection costs memory on the 2 GB server).
+If you raise Prisma's `connection_limit` or `QUEUE_DB_POOL`, keep the total under 30 or raise `max_connections` in `docker-compose.prod.yml` (each connection is a Postgres process and costs memory).
+
+## Small VPS checklist (1 vCPU, ~1.5 GB free RAM, ~10 GB free disk)
+
+The stack's memory limits add up to about 1.35 GB:
+
+| Container | Limit  | What it holds                                                       |
+| --------- | ------ | ------------------------------------------------------------------- |
+| app       | 900 MB | API (Node heap ≤ 384 MB) + web (Node heap ≤ 256 MB) + Prisma engine |
+| db        | 320 MB | Postgres, `shared_buffers=80MB`, ≤ 30 connections                   |
+| caddy     | 64 MB  | reverse proxy + compression                                         |
+| backup    | 64 MB  | idles until the nightly dump                                        |
+
+Do these once on the server (they are not in the code):
+
+1. **Swap (safety net against the out-of-memory killer).** With ~1.5 GB free, a short spike (a big upload,
+   a deploy that briefly runs old and new containers) can kill a container. 1 GB of swap absorbs it:
+   ```bash
+   sudo fallocate -l 1G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swap.conf && sudo sysctl --system
+   ```
+2. **Old images.** Every deploy pulls a new image and keeps the old one. Turn on Dokploy → **Settings → Web
+   Server → Daily Docker Cleanup**. It removes images no running container uses; a rollback simply pulls the
+   older `:sha` again from GHCR. Check disk with `df -h /` and `docker system df`.
+3. **Logs.** `docker-compose.prod.yml` caps every container at 3 × 10 MB of logs. Dokploy's own containers are not
+   covered; to cap those too, put `{"log-driver":"json-file","log-opts":{"max-size":"10m","max-file":"3"}}` in
+   `/etc/docker/daemon.json` and restart Docker (applies to containers created afterwards).
+
+What keeps it light, in the configuration and background jobs:
+
+- Inbound messages wake their worker at once (Postgres LISTEN/NOTIFY) instead of the queue polling every 2 s;
+  the other queues poll every 5–15 s. The queue's own pool is 4 connections.
+- A daily cleanup deletes expired sign-in tokens and old activity logs / AI usage records / flow step events
+  (`RETENTION_*_DAYS`, 0 = keep forever). Conversations and messages are never deleted.
+- Postgres is tuned for one core and an SSD (JIT off, WAL capped at 512 MB) and logs queries slower than 1 s:
+  `docker compose logs db | grep duration` finds slow pages. Caddy writes no access log (the API logs requests).
+- WhatsApp QR sessions skip history sync on connect (no download spike; online at once).
+
+**What to watch** (`docker stats --no-stream`): the app container staying above ~800 MB, or the server swapping
+all the time, means it is time for a bigger VPS. The biggest variable is **WhatsApp QR**: each connected QR number
+holds a live connection in the API's memory, while Telegram and WhatsApp Business API numbers cost nothing while
+idle. Before many customers connect QR numbers, measure: note the app's memory, connect one more QR number, and
+compare. If the API nears its heap cap, raise `API_MAX_MEMORY_MB` and the app's `mem_limit` together, only if the
+server has the RAM.
 
 ## Load test (staging only)
 

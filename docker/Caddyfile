@@ -38,8 +38,6 @@
 		reverse_proxy app:3000
 	}
 
-	log {
-		output stdout
-		format console
-	}
+	# No access log: the API already logs writes, errors and slow requests, and logging every
+	# poll here would cost CPU and disk on the small server. Caddy's own errors are still logged.
 }

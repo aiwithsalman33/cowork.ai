@@ -373,6 +373,8 @@ model Message {
   @@index([userId, createdAt])
   /// admin overview (all tenants, last 30 days); built CONCURRENTLY in migration 20261222120000
   @@index([createdAt])
+  /// "was this message already answered?" on every inbound message; migration 20261226100000
+  @@index([replyToId])
 }
 
 model Appointment {
@@ -412,6 +414,7 @@ model Lead {
   contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+  @@index([contactId])
 }
 
 model GoogleConnection {

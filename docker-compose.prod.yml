@@ -1,23 +1,42 @@
 # CoWork AI — PRODUCTION (https://coworkai.zenautomations.in)
-# Sized for a 1 vCPU / 2 GB VPS: one app container (API + web), Postgres tuned for low memory,
-# and Caddy on port 8080 (point Dokploy / your TLS proxy at :8080).
+# Sized for a 1 vCPU VPS with ~1.5 GB free for this stack (all limits together ≈ 1.35 GB):
+# one app container (API + web), Postgres tuned for low memory and one core, and Caddy on port 8080
+# (point Dokploy / your TLS proxy at :8080). See docs/DEPLOY.md → "Small VPS checklist".
 #
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 name: coworkai
+
+# Docker keeps container logs forever by default and can fill a small disk.
+# Every service keeps at most 3 × 10 MB of logs.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cowork}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-cowork}
-    # small-server tuning
+    # small-server tuning (1 vCPU, SSD, 320 MB):
+    #  - jit=off: JIT compiling costs more CPU than it saves on small queries
+    #  - random_page_cost / effective_io_concurrency: SSD storage, so index scans are cheap
+    #  - WAL capped at 512 MB so it cannot eat the small disk; checkpoints spread out
+    #  - queries slower than 1 s are written to the log (find slow pages); idle transactions end after 60 s
+    #  - max_connections 30: Prisma 8 + queue 4 + listener 1 + backups/admin, each one is a process
     command: >
-      postgres -c shared_buffers=64MB -c effective_cache_size=192MB -c work_mem=2MB
-               -c maintenance_work_mem=32MB -c max_connections=40 -c max_worker_processes=2
+      postgres -c shared_buffers=80MB -c effective_cache_size=224MB -c work_mem=2MB
+               -c maintenance_work_mem=32MB -c max_connections=30 -c max_worker_processes=2
                -c max_parallel_workers=1 -c max_parallel_workers_per_gather=0
+               -c jit=off -c random_page_cost=1.1 -c effective_io_concurrency=200
+               -c max_wal_size=512MB -c min_wal_size=64MB -c checkpoint_completion_target=0.9
+               -c wal_compression=on -c log_min_duration_statement=1000
+               -c idle_in_transaction_session_timeout=60000
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -33,12 +52,19 @@ services:
     image: ghcr.io/aiwithsalman33/cowork-ai:${APP_IMAGE_TAG:-latest}
     pull_policy: always
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-cowork}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cowork}?schema=public&connection_limit=8
+      # pool_timeout: on one core a busy moment can queue queries briefly; wait 20 s instead of failing at 10 s
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cowork}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cowork}?schema=public&connection_limit=8&pool_timeout=20
+      QUEUE_DB_POOL: ${QUEUE_DB_POOL:-4}
+      # days to keep activity logs / AI usage records / flow step events (0 = forever); messages are never deleted
+      RETENTION_EVENT_LOG_DAYS: ${RETENTION_EVENT_LOG_DAYS:-90}
+      RETENTION_USAGE_DAYS: ${RETENTION_USAGE_DAYS:-180}
+      RETENTION_FLOW_EVENT_DAYS: ${RETENTION_FLOW_EVENT_DAYS:-90}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY}
       WEB_ORIGIN: ${APP_URL:-https://coworkai.zenautomations.in}
@@ -79,6 +105,7 @@ services:
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -106,6 +133,7 @@ services:
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped
+    logging: *logging
     depends_on:
       app:
         condition: service_healthy

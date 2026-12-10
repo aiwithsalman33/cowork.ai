@@ -360,6 +360,11 @@ model Message {
    * tapped button / list row id on inbound messages
    */
   replyId        String?
+  /**
+   * inbound voice note: where to download it until it is transcribed, then only the outcome
+   * ({ kind: 'audio', status: 'pending' | 'done' | 'failed', ... }); see services/voice.ts
+   */
+  media          Json?
   processedAt    DateTime?
   createdAt      DateTime      @default(now())
 

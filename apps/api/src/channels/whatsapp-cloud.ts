@@ -7,7 +7,7 @@
  */
 import { env } from '../config.js';
 import { hmacSha256Hex, safeEqual } from '../lib/crypto.js';
-import type { NormalizedInbound } from './telegram.js';
+import { VOICE_PLACEHOLDER, type NormalizedInbound } from './telegram.js';
 
 export interface CloudConfig {
   phoneNumberId: string;
@@ -85,6 +85,29 @@ async function graphFetch<T>(
     throw new CloudApiError(hint ? `${hint} (Meta: ${msg})` : msg, res.status, e?.code);
   }
   return data;
+}
+
+/** Downloads received media (voice notes). Meta's media URLs need the access token and expire in ~5 min. */
+export async function downloadMedia(
+  cfg: CloudConfig,
+  mediaId: string,
+  maxBytes: number,
+): Promise<{ data: Buffer; mime: string }> {
+  const meta = await graphFetch<{ url?: string; mime_type?: string; file_size?: number }>(
+    cfg,
+    encodeURIComponent(mediaId),
+    { method: 'GET' },
+  );
+  if (!meta.url) throw new CloudApiError('WhatsApp did not return a media URL', 0);
+  if (meta.file_size && meta.file_size > maxBytes) throw new CloudApiError('Media file is too large', 0);
+  const res = await fetch(meta.url, {
+    headers: { authorization: `Bearer ${cfg.accessToken}` },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new CloudApiError(`Media download failed (${res.status})`, res.status);
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.length > maxBytes) throw new CloudApiError('Media file is too large', 0);
+  return { data, mime: meta.mime_type ?? res.headers.get('content-type') ?? 'audio/ogg' };
 }
 
 /** Confirms the credentials can read the phone number. */
@@ -236,6 +259,7 @@ interface CloudWebhook {
             list_reply?: { id?: string; title?: string };
           };
           image?: { caption?: string };
+          audio?: { id: string; mime_type?: string; voice?: boolean };
         }[];
       };
     }[];
@@ -256,6 +280,7 @@ export function parseWebhook(body: unknown, expectedPhoneNumberId: string): Norm
           m.interactive?.button_reply?.title ??
           m.interactive?.list_reply?.title ??
           m.image?.caption ??
+          (m.audio ? VOICE_PLACEHOLDER : null) ??
           (m.type !== 'text' ? `[${m.type} message]` : null);
         if (!text) continue;
         const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
@@ -267,6 +292,7 @@ export function parseWebhook(body: unknown, expectedPhoneNumberId: string): Norm
           name,
           phone: m.from.replace(/\D/g, ''),
           replyId: (m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id)?.slice(0, 64) ?? null,
+          audio: m.audio?.id ? { source: 'cloud', mediaId: m.audio.id, mime: m.audio.mime_type } : null,
         });
       }
     }

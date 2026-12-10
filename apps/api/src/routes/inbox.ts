@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { audioOf } from '../services/voice.js';
 import type { Message, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { MessageDTO } from '@cowork/shared';
@@ -52,6 +53,7 @@ function toMessageDTO(m: Message): MessageDTO {
     createdAt: m.createdAt.toISOString(),
     toolCalls: (m.toolCalls as { name: string; ok: boolean }[] | null) ?? null,
     flow: !!m.flowRunId,
+    voice: audioOf(m.media)?.status ?? null,
   };
 }
 

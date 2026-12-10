@@ -13,6 +13,7 @@ import QRCode from 'qrcode';
 import {
   Browsers,
   DisconnectReason,
+  downloadContentFromMessage,
   extractMessageContent,
   fetchLatestBaileysVersion,
   isHostedLidUser,
@@ -32,7 +33,7 @@ import { logger } from '../lib/logger.js';
 import { logEvent } from '../services/audit.js';
 import { invalidateDashboard } from '../services/dashboard-cache.js';
 import { checkSessionsDirPermissions, dropBackup, useEncryptedAuthState } from './wa-auth-state.js';
-import type { NormalizedInbound } from './telegram.js';
+import { VOICE_PLACEHOLDER, type AudioRef, type NormalizedInbound } from './telegram.js';
 
 type InboundHandler = (channelId: string, msg: NormalizedInbound) => Promise<void>;
 
@@ -92,7 +93,7 @@ function rememberSent(id: string | null | undefined, message: proto.IMessage | n
 const MEDIA_LABEL: [keyof proto.IMessage, string][] = [
   ['imageMessage', '[image message]'],
   ['videoMessage', '[video message]'],
-  ['audioMessage', '[voice message]'],
+  ['audioMessage', VOICE_PLACEHOLDER],
   ['documentMessage', '[document message]'],
   ['stickerMessage', '[sticker message]'],
   ['locationMessage', '[location message]'],
@@ -117,6 +118,43 @@ export function textOf(m: Pick<WAMessage, 'message'>): string | null {
   );
 }
 
+/** Download reference for a voice note / audio file (no caption), or null. */
+export function audioRefOf(m: Pick<WAMessage, 'message'>): AudioRef | null {
+  const a = extractMessageContent(m.message)?.audioMessage;
+  if (!a?.mediaKey || !(a.url || a.directPath)) return null;
+  return {
+    source: 'baileys',
+    url: a.url ?? undefined,
+    directPath: a.directPath ?? undefined,
+    mediaKey: Buffer.from(a.mediaKey).toString('base64'),
+    mime: a.mimetype ?? undefined,
+    seconds: a.seconds ?? undefined,
+    size: a.fileLength ? Number(a.fileLength) : undefined,
+  };
+}
+
+/** Downloads and decrypts a voice note. Works without the socket: WhatsApp media is on its CDN. */
+export async function downloadAudio(
+  ref: Extract<AudioRef, { source: 'baileys' }>,
+  maxBytes: number,
+): Promise<Buffer> {
+  const stream = await downloadContentFromMessage(
+    { url: ref.url, directPath: ref.directPath, mediaKey: Buffer.from(ref.mediaKey, 'base64') },
+    'audio',
+  );
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of stream) {
+    size += (chunk as Buffer).length;
+    if (size > maxBytes) {
+      stream.destroy();
+      throw new Error('Voice note is too large');
+    }
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
 async function handleMessages(s: Session, messages: WAMessage[]) {
   for (const m of messages) {
     const jid = m.key.remoteJid;
@@ -139,6 +177,7 @@ async function handleMessages(s: Session, messages: WAMessage[]) {
         text: text.slice(0, 4000),
         name: m.pushName ?? null,
         phone,
+        audio: text === VOICE_PLACEHOLDER ? audioRefOf(m) : null,
       });
     } catch (err) {
       logger.error({ err, channelId: s.channelId }, 'failed to ingest WhatsApp message');

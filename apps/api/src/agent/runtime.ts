@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { forModel } from '../services/voice.js';
 import { TOOL_NAMES, type ToolName } from '@cowork/shared';
 import { loadGoogleState } from '../integrations/google.js';
 import { prisma } from '../db/client.js';
@@ -194,7 +195,7 @@ ${templateTool.promptNote}`;
     if (history[0]?.role !== 'ASSISTANT') messages.push({ role: 'assistant', content: 'Noted.' });
   }
   for (const m of history) {
-    if (m.role === 'USER') messages.push({ role: 'user', content: m.content });
+    if (m.role === 'USER') messages.push({ role: 'user', content: forModel(m) });
     else if (m.content) messages.push({ role: 'assistant', content: m.content });
   }
   // models require the transcript to end with a user turn

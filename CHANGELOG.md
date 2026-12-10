@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Voice notes and Indian languages
+
+- **Voice notes:** customer voice messages on WhatsApp (QR and Cloud API) and Telegram are transcribed and answered.
+  Transcription uses the business's own key, preferring the agent's provider: Groq (`whisper-large-v3`), OpenAI
+  (`gpt-4o-mini-transcribe`) or Google Gemini. Without one of those keys the agent asks the customer to type, and
+  the activity log says which key to add. Notes over 10 minutes or 20 MB are skipped. The inbox labels voice notes,
+  and the download reference (including the WhatsApp media key) is dropped once transcribed. New column
+  `Message.media` (migration `20261227100000_message_media`).
+- **Languages:** the agent prompt (`agent@3`) now handles Tamil, Kannada, Malayalam, Telugu and Hindi mixed with
+  English (Tanglish, Kanglish, Manglish, Hinglish), replying in the same mix and script; voice notes are answered in
+  the language spoken.
+- **Landing page:** shorter, with a looping strip of AI provider logos (OpenAI, Claude, Gemini, Groq, DeepSeek,
+  Mistral, OpenRouter, Llama; from @lobehub/icons, MIT) and channels, plus a languages & voice section.
+- **Local Docker:** `docker-compose.yml` reads database credentials and keys from `.env`;
+  `node scripts/gen-env.mjs` generates strong ones (`--production` for a new Dokploy deploy).
+
 ### Rebrand to Work Engine AI and a new landing page
 
 - **Name:** the product is now **Work Engine AI** everywhere people see it (site, app, emails' default sender,

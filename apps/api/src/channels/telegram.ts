@@ -88,6 +88,20 @@ export function sendTyping(token: string, chatId: string) {
   return call<boolean>(token, 'sendChatAction', { chat_id: chatId, action: 'typing' });
 }
 
+interface TelegramFile {
+  file_id: string;
+  duration?: number;
+  mime_type?: string;
+  file_size?: number;
+}
+
+/** URL of a file the bot received (voice notes etc.). Bots can download files up to 20 MB. */
+export async function fileUrl(token: string, fileId: string): Promise<string> {
+  const f = await call<{ file_path?: string }>(token, 'getFile', { file_id: fileId });
+  if (!f.file_path) throw new TelegramError('Telegram did not return a file path');
+  return `${BASE}/file/bot${token}/${f.file_path}`;
+}
+
 export interface TelegramUpdate {
   update_id: number;
   message?: {
@@ -98,6 +112,8 @@ export interface TelegramUpdate {
     chat: { id: number; type: string; first_name?: string; last_name?: string; username?: string };
     from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
     contact?: { phone_number: string; user_id?: number; first_name?: string };
+    voice?: TelegramFile;
+    audio?: TelegramFile;
   };
   callback_query?: {
     id: string;
@@ -111,6 +127,24 @@ export interface TelegramUpdate {
   };
 }
 
+/** Where to fetch an inbound voice note; transcribed later by the queue worker (services/voice.ts). */
+export type AudioRef =
+  | { source: 'telegram'; fileId: string; mime?: string; seconds?: number; size?: number }
+  | { source: 'cloud'; mediaId: string; mime?: string }
+  | {
+      source: 'baileys';
+      url?: string;
+      directPath?: string;
+      /** base64 media key (needed to decrypt WhatsApp media) */
+      mediaKey: string;
+      mime?: string;
+      seconds?: number;
+      size?: number;
+    };
+
+/** Text stored for a voice note until it is transcribed. */
+export const VOICE_PLACEHOLDER = '[voice message]';
+
 export interface NormalizedInbound {
   externalChatId: string;
   externalMessageId: string;
@@ -120,6 +154,8 @@ export interface NormalizedInbound {
   phone: string | null;
   /** id of the tapped button / list row (flows) */
   replyId?: string | null;
+  /** set when the message is a voice note */
+  audio?: AudioRef | null;
 }
 
 export function normalizeUpdate(u: TelegramUpdate): NormalizedInbound | null {
@@ -148,7 +184,9 @@ export function normalizeUpdate(u: TelegramUpdate): NormalizedInbound | null {
     m.contact && m.contact.user_id !== undefined && m.contact.user_id === m.from?.id
       ? m.contact.phone_number
       : null;
-  const text = m.text ?? m.caption ?? (ownContact ? '[shared contact]' : null);
+  const voice = m.voice ?? m.audio;
+  const text =
+    m.text ?? m.caption ?? (voice ? VOICE_PLACEHOLDER : null) ?? (ownContact ? '[shared contact]' : null);
   if (!text) return null;
   return {
     externalChatId: String(m.chat.id),
@@ -157,5 +195,15 @@ export function normalizeUpdate(u: TelegramUpdate): NormalizedInbound | null {
     text: text.slice(0, 4000),
     name,
     phone: ownContact ? ownContact.replace(/\D/g, '') : null,
+    audio:
+      voice && !m.text
+        ? {
+            source: 'telegram',
+            fileId: voice.file_id,
+            mime: voice.mime_type,
+            seconds: voice.duration,
+            size: voice.file_size,
+          }
+        : null,
   };
 }

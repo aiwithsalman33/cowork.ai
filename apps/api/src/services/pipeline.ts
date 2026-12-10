@@ -26,6 +26,7 @@ import { logEvent } from './audit.js';
 import { shouldSummarize } from './memory.js';
 import { handleInboundFlows, pauseRunsForOwner } from './flows.js';
 import { lastOut } from './conversations.js';
+import { pendingAudioMedia, transcribeMessage, transcribePending } from './voice.js';
 
 const FALLBACK_REPLY = 'Thanks for your message! Our team will get back to you shortly.';
 const MAX_ATTEMPTS = 4;
@@ -84,6 +85,7 @@ export async function ingestInbound(
         dedupeKey,
         externalId: msg.externalMessageId,
         replyId: msg.replyId ?? null,
+        ...(msg.audio ? { media: pendingAudioMedia(msg.audio) } : {}),
       },
     });
     messageId = m.id;
@@ -291,6 +293,9 @@ export async function processInbound(messageId: string, attempt = 0): Promise<vo
     return;
   }
 
+  // Voice note: transcribe first, so links, Boss Mode, flows and the agent all see the words.
+  if (msg.media) msg.content = await transcribeMessage(msg, channel);
+
   // Telegram: "/boss CODE" links this Telegram account to Boss Mode (code from the web app).
   const linkCode = linkCommand(channel, msg.content);
   if (linkCode) {
@@ -393,6 +398,8 @@ export async function processInbound(messageId: string, attempt = 0): Promise<vo
 
   await prisma.message.update({ where: { id: msg.id }, data: { status: 'PROCESSING' } });
   await sendTyping(channel, contact.externalId, msg.externalId);
+  // earlier voice notes in this chat that are still waiting (this reply answers them too)
+  await transcribePending(conversation.id, channel);
 
   try {
     const result = await runAgent({

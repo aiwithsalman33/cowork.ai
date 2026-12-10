@@ -145,6 +145,8 @@ export interface MessageDTO {
   toolCalls?: { name: string; ok: boolean }[] | null;
   /** sent by a flow */
   flow?: boolean;
+  /** inbound voice note: content is its transcript once 'done' */
+  voice?: 'pending' | 'done' | 'failed' | null;
 }
 
 export interface DashboardDTO {

@@ -15,6 +15,7 @@ import {
   Clock,
   LayoutTemplate,
   MessagesSquare,
+  Mic,
   PanelRightClose,
   PanelRightOpen,
   Plus,
@@ -124,6 +125,16 @@ function Bubble({ m }: { m: MessageDTO }) {
               <Workflow className="h-3 w-3" />
             ) : null}
             {label}
+          </div>
+        )}
+        {m.voice && (
+          <div className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+            <Mic className="h-3 w-3" />
+            {m.voice === 'done'
+              ? 'Voice note · transcribed'
+              : m.voice === 'failed'
+                ? 'Voice note · could not transcribe'
+                : 'Voice note · transcribing…'}
           </div>
         )}
         <div className="whitespace-pre-wrap break-words">{m.content}</div>

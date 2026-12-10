@@ -1,5 +1,12 @@
 # Third-party notices
 
+## LobeHub Icons
+
+The AI provider marks in `apps/web/src/components/landing/ai-logos.tsx` come from
+`@lobehub/icons-static-svg` 1.107.0 (https://github.com/lobehub/lobe-icons), MIT License, © LobeHub. The logos
+themselves are trademarks of their owners (OpenAI, Anthropic, Google, Groq, DeepSeek, Mistral AI, OpenRouter,
+Meta) and are shown only to say which AI providers Work Engine AI works with.
+
 ## wacrm
 
 Parts of the Flows feature (the flow builder components in `apps/web/src/components/flows/`, the

@@ -24,11 +24,13 @@ Contact: aiwithsalman33@gmail.com · +91 81480 35472
 ### With Docker → http://localhost:3000 (`docker-compose.yml`)
 
 ```bash
+node scripts/gen-env.mjs     # once: writes .env with a strong DB password, JWT secret, encryption key, admin password
 docker compose up -d --build
 ```
 
-Same image as production but without Caddy: the app is on **port 3000**, Postgres on 5433. It works with no `.env` (dev secrets are built in).
-Admin: `admin@cowork.local` / `ChangeMe123!`. With no SMTP configured, verification emails are printed by `docker compose logs app` (open the link from there).
+Same image as production but without Caddy: the app is on **port 3000**, Postgres on 5433. Credentials come from `.env`
+(gitignored); without one, weak built-in dev defaults are used. Admin: `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`
+(defaults `admin@cowork.local` / `ChangeMe123!`). With no SMTP configured, verification emails are printed by `docker compose logs app` (open the link from there).
 
 **Production** uses `docker-compose.prod.yml` with Caddy on **port 8080** (below).
 

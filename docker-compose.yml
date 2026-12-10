@@ -4,6 +4,9 @@
 #
 # Same app image as production, without Caddy: the web app is published on port 3000 and
 # calls the API inside the container. Production uses docker-compose.prod.yml (Caddy on :8080).
+#
+# Credentials and keys come from .env (gitignored). Without one, the weak defaults below are used,
+# which is fine on your own machine only. Generate a .env with:  node scripts/gen-env.mjs
 name: coworkai-local
 
 services:
@@ -11,15 +14,15 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: cowork
-      POSTGRES_PASSWORD: cowork
-      POSTGRES_DB: cowork
+      POSTGRES_USER: ${POSTGRES_USER:-cowork}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cowork}
+      POSTGRES_DB: ${POSTGRES_DB:-cowork}
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
       - '127.0.0.1:5433:5432' # also used by `npm test`
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U cowork -d cowork']
+      test: ['CMD-SHELL', 'pg_isready -U "${POSTGRES_USER}" -d "${POSTGRES_DB}"']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -38,7 +41,7 @@ services:
         required: false
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://cowork:cowork@db:5432/cowork?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cowork}:${POSTGRES_PASSWORD:-cowork}@db:5432/${POSTGRES_DB:-cowork}?schema=public
       JWT_SECRET: ${JWT_SECRET:-local-dev-jwt-secret-change-me-0123456789abcdef}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000001}
       WEB_ORIGIN: http://localhost:3000

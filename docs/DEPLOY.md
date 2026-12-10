@@ -1,4 +1,4 @@
-# CoWork AI — Deploying
+# Work Engine AI — Deploying
 
 Who this is for: whoever ships a change to production (today, the owner). Commands assume the Dokploy VPS unless noted.
 
@@ -30,7 +30,7 @@ Production changes **only** after tests and the web build pass. Every image is t
 1. **VPS**: 1 vCPU / 2 GB is enough. Pick a region close to customers (India: Mumbai or Bangalore). Turn on the provider's **billing alert** (for example at 2× the normal monthly bill).
 2. Install **Dokploy** on the VPS and point DNS: an `A` record for the domain → the VPS IP.
 3. Dokploy → **Create service → Compose** → connect the GitHub repo, compose file `docker-compose.prod.yml`.
-4. **Environment**: copy `.env.example` and fill in at least `APP_URL`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Generate the secrets with the commands written in `.env.example`. **Keep `ENCRYPTION_KEY` safe and never change it** (see RUNBOOK).
+4. **Environment**: paste `dokploy.env.example` (every variable the production compose reads, with notes) and fill in at least `APP_URL`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Generate the secrets with the commands written in `.env.example`. **Keep `ENCRYPTION_KEY` safe and never change it** (see RUNBOOK).
 5. **Domains**: domain → service `caddy`, port `8080`, HTTPS on, certificate Let's Encrypt.
 6. Deploy once from Dokploy, wait 2–3 minutes, then run the post-deploy checks below.
 7. Do the one-time CI setup below, and the backup setup in `docs/RUNBOOK.md`.

@@ -1,4 +1,4 @@
-# CoWork AI — PRODUCTION (https://coworkai.zenautomations.in)
+# Work Engine AI — PRODUCTION (https://coworkai.zenautomations.in)
 # Sized for a 1 vCPU VPS with ~1.5 GB free for this stack (all limits together ≈ 1.35 GB):
 # one app container (API + web), Postgres tuned for low memory and one core, and Caddy on port 8080
 # (point Dokploy / your TLS proxy at :8080). See docs/DEPLOY.md → "Small VPS checklist".

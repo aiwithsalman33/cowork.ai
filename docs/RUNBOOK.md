@@ -1,4 +1,4 @@
-# CoWork AI — Runbook
+# Work Engine AI — Runbook
 
 Operational procedures for the production stack (`docker-compose.prod.yml` on the Dokploy VPS).
 Commands below run on the VPS in the compose project directory (Dokploy → the app → **Open terminal**, or SSH).

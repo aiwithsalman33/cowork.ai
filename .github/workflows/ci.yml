@@ -1,4 +1,4 @@
-# CoWork AI — one pipeline (audit H3):
+# Work Engine AI — one pipeline (audit H3):
 #   test ─┐
 #         ├─► image (push to main only) ─► deploy (Dokploy webhook + health check)
 #   web-build ┘

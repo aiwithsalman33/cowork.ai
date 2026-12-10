@@ -6,7 +6,7 @@ Parts of the Flows feature (the flow builder components in `apps/web/src/compone
 edge, layout, fallback and validation helpers and the templates in `packages/shared/src/flow-*.ts`
 and `packages/shared/src/flows.ts`, and the tests in `apps/api/test/flows-wacrm.test.ts`) are
 adapted from wacrm, https://github.com/ArnasDon/wacrm. Each adapted file starts with
-"Adapted from wacrm (MIT, © 2026 Arnas Donauskas)". CoWork AI does not depend on wacrm at runtime.
+"Adapted from wacrm (MIT, © 2026 Arnas Donauskas)". Work Engine AI does not depend on wacrm at runtime.
 
 ```
 MIT License

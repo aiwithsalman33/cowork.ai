@@ -46,7 +46,7 @@ async function signup(page: Page) {
 
 test('landing page shows hero, pricing and contact details @mobile', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /Your Next Co-Worker/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /The AI engine behind/i })).toBeVisible();
   await expect(page.getByText('₹999').first()).toBeVisible();
   await expect(page.getByRole('link', { name: /aiwithsalman33@gmail.com/ }).first()).toBeVisible();
   await expect(page.getByText('+91 81480 35472').first()).toBeVisible();

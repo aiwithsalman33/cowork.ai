@@ -170,7 +170,7 @@ function SetupChecklist({ d }: { d: DashboardDTO }) {
       >
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-base font-semibold">
-            {complete ? 'Your co-worker is all set' : 'Set up your co-worker'}
+            {complete ? 'Your AI agent is all set' : 'Set up your AI agent'}
           </h2>
           <p className="text-sm text-muted-foreground">
             {doneCount} of {steps.length} done

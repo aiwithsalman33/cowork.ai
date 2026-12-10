@@ -1,4 +1,4 @@
-# CoWork AI — Security
+# Work Engine AI — Security
 
 Who this is for: the owner and anyone who works on the code. It describes how the app protects tenants and their customers, and what to do about vulnerabilities.
 

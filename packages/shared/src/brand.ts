@@ -1,7 +1,7 @@
 /** Single place for product name and public contact details. */
 export const BRAND = {
-  name: 'CoWork AI',
-  tagline: 'Your AI co-worker for WhatsApp & Telegram',
+  name: 'Work Engine AI',
+  tagline: 'The AI agent that answers your WhatsApp & Telegram',
   url: 'https://coworkai.zenautomations.in',
   email: 'aiwithsalman33@gmail.com',
   phone: '8148035472',

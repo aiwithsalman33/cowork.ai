@@ -1,4 +1,4 @@
-# CoWork AI — single production image (API + web in one container).
+# Work Engine AI — single production image (API + web in one container).
 # Normally built by GitHub Actions (.github/workflows/ci.yml, job "image") and pulled by the VPS.
 # Strictly sequential (one npm install at a time, no parallel stages) so it can also build on 1 vCPU.
 FROM node:24-alpine AS build

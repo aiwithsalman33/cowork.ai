@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-/** WhatsApp and Telegram marks (inline SVG), used to show which channels CoWork connects to. */
+/** WhatsApp and Telegram marks (inline SVG), used to show which channels Work Engine AI connects to. */
 export function WhatsAppLogo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={cn('h-6 w-6 shrink-0', className)} aria-hidden>

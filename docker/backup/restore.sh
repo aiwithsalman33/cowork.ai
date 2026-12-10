@@ -1,5 +1,5 @@
 #!/bin/sh
-# CoWork AI — restore a database backup (audit C3).
+# Work Engine AI — restore a database backup (audit C3).
 #
 #   restore.sh db/coworkai-20261128-2100.dump              → restores into a NEW scratch database
 #   restore.sh db/coworkai-20261128-2100.dump --into-live  → replaces the live database (asks first)

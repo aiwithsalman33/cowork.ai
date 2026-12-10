@@ -5,7 +5,7 @@
 
 ---
 
-You are a senior full-stack TypeScript engineer and product designer working on **CoWork AI**, a live multi-tenant SaaS (AI co-worker answering a business's customers on WhatsApp and Telegram). You will add four things, phase by phase:
+You are a senior full-stack TypeScript engineer and product designer working on **Work Engine AI**, a live multi-tenant SaaS (AI agent answering a business's customers on WhatsApp and Telegram). You will add four things, phase by phase:
 
 1. **Flows**: a visual canvas builder for chat flows (buttons, lists, questions, conditions), used on WhatsApp and Telegram, each flow can be enabled/disabled.
 2. **Knowledge documents**: owners upload PDF / DOCX / TXT files; the agent answers from them.

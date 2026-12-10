@@ -18,6 +18,7 @@ import { dueProductSources, syncProductSource } from './services/products.js';
 import { enqueueKnowledge, enqueueProductSync } from './queue/index.js';
 import { tickFlows } from './services/flows.js';
 import { expireStaleCheckouts, processEvent } from './billing/dodo.js';
+import { sweepOldRows } from './services/retention.js';
 import { setWebhook } from './channels/telegram.js';
 import { telegramToken } from './channels/index.js';
 import { webhookUrlFor } from './services/dto.js';
@@ -38,6 +39,7 @@ export function wireHandlers() {
       for (const id of await dueSheetDocuments()) await enqueueKnowledge(id, '', 'sync-sheet');
       await tickFlows();
       await expireStaleCheckouts();
+      await sweepOldRows();
     },
     products: syncProductSource,
     billing: processEvent,

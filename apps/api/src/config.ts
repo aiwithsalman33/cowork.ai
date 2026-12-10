@@ -25,6 +25,15 @@ const envSchema = z.object({
     .transform((v) => (/^\d+$/.test(v) ? Number(v) : ['true', 'yes'].includes(v.toLowerCase()))),
 
   QUEUE_ENABLED: bool.default(true),
+  /** Postgres connections for the job queue (plus one for LISTEN/NOTIFY); Prisma has its own pool */
+  QUEUE_DB_POOL: z.coerce.number().int().min(2).max(20).default(4),
+  /**
+   * Days to keep high-volume log rows before the daily cleanup deletes them (0 = keep forever).
+   * Activity log (Logs page), AI usage records, and flow run step events. Messages are never deleted.
+   */
+  RETENTION_EVENT_LOG_DAYS: z.coerce.number().int().min(0).default(90),
+  RETENTION_USAGE_DAYS: z.coerce.number().int().min(0).default(180),
+  RETENTION_FLOW_EVENT_DAYS: z.coerce.number().int().min(0).default(90),
   WORKERS_ENABLED: bool.default(true),
   BAILEYS_ENABLED: bool.default(true),
   /** deterministic fake model instead of real providers (tests, local dev, load tests); never in production */

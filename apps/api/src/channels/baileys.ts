@@ -167,6 +167,10 @@ async function connect(s: Session) {
     browser: Browsers.ubuntu('cowork-ai'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
+    // The bot only answers new messages ('notify'). Skipping history sync avoids a large download and
+    // memory spike on every connect, and the session goes online at once instead of waiting up to 20 s.
+    // Phone numbers still arrive with each message (remoteJidAlt / LID mappings saved per message).
+    shouldSyncHistoryMessage: () => false,
     ...(cachedVersion ? { version: cachedVersion } : {}),
   });
   s.sock = sock;

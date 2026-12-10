@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Small VPS tuning (1 vCPU, ~1.5 GB free RAM, ~10 GB free disk)
+
+- **Database:** index on `Message.replyToId` (the "already answered?" check on every incoming message was a full
+  scan) and on `Lead.contactId`. Built `CONCURRENTLY`.
+- **Queue:** incoming messages wake their worker instantly (Postgres LISTEN/NOTIFY; ~40–60 ms instead of up to
+  2 s); the other queues poll every 5–15 s instead of every 2 s; the queue's pool is 4 connections
+  (`QUEUE_DB_POOL`) instead of 10.
+- **Disk:** every container's Docker logs are capped at 30 MB; Caddy's access log is off; a daily cleanup removes
+  expired sign-in tokens and old activity logs / AI usage / flow step events (`RETENTION_*_DAYS`, 90/180/90 days,
+  0 = keep forever). Conversations and messages are never deleted.
+- **Postgres:** tuned for one core and SSD (JIT off, WAL capped at 512 MB, queries over 1 s logged, idle
+  transactions ended after 60 s), `max_connections=30`, `shared_buffers=80MB`; Prisma waits up to 20 s for a
+  connection.
+- **WhatsApp QR:** history sync is skipped on connect (less memory, online at once).
+- Server steps (swap, Dokploy daily image cleanup, Docker log limits): `docs/DEPLOY.md` → "Small VPS checklist".
+
 ### Performance (docs/OPTIMIZATION.md)
 
 Same pages, data and API responses; everything below is faster or smaller.

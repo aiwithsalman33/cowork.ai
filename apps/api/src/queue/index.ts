@@ -41,6 +41,11 @@ export async function startQueue(withWorkers: boolean) {
     connectionString: pgConnectionString(env.DATABASE_URL),
     schema: 'pgboss',
     application_name: 'cowork-api',
+    // small server: each Postgres connection is a process (~5–10 MB). Default pool is 10.
+    max: env.QUEUE_DB_POOL,
+    // inbound jobs wake their worker at once (LISTEN/NOTIFY) instead of waiting for the next poll;
+    // one dedicated connection. Polling stays on as a safety net, so this degrades gracefully.
+    useListenNotify: true,
   });
   boss.on('error', (err) => {
     logger.error({ err }, 'pg-boss error');
@@ -53,7 +58,10 @@ export async function startQueue(withWorkers: boolean) {
     retryBackoff: true,
     retryDelayMax: 300,
     expireInSeconds: 300,
+    notify: true,
   });
+  // createQueue leaves an existing queue unchanged, so switch NOTIFY on for queues made before it
+  await boss.updateQueue(QUEUES.inbound, { notify: true });
   await boss.createQueue(QUEUES.summarize, { retryLimit: 2, retryDelay: 30, expireInSeconds: 300 });
   await boss.createQueue(QUEUES.tick, { retryLimit: 0, expireInSeconds: 120 });
   await boss.createQueue(QUEUES.products, { retryLimit: 1, retryDelay: 60, expireInSeconds: 120 });
@@ -69,26 +77,46 @@ export async function startQueue(withWorkers: boolean) {
 
   if (withWorkers && handlers) {
     const h = handlers;
-    await boss.work<{ messageId: string }>(QUEUES.inbound, { localConcurrency: 8 }, async (jobs) => {
-      for (const job of jobs) await h.inbound(job.data.messageId, job.retryCount);
-    });
-    await boss.work<{ conversationId: string }>(QUEUES.summarize, { localConcurrency: 2 }, async (jobs) => {
-      for (const job of jobs) await h.summarize(job.data.conversationId);
-    });
-    await boss.work(QUEUES.tick, async () => {
+    // Polling costs a query per worker per interval even when idle, so only customer replies poll
+    // fast. Inbound: woken by NOTIFY; the 5 s backstop poll picks up retries (retries send no NOTIFY)
+    // and the 2 s base poll applies only if NOTIFY is unavailable.
+    await boss.work<{ messageId: string }>(
+      QUEUES.inbound,
+      { localConcurrency: 8, pollingIntervalSeconds: 2, notifyPollingIntervalSeconds: 5 },
+      async (jobs) => {
+        for (const job of jobs) await h.inbound(job.data.messageId, job.retryCount);
+      },
+    );
+    await boss.work<{ conversationId: string }>(
+      QUEUES.summarize,
+      { localConcurrency: 2, pollingIntervalSeconds: 15 },
+      async (jobs) => {
+        for (const job of jobs) await h.summarize(job.data.conversationId);
+      },
+    );
+    await boss.work(QUEUES.tick, { pollingIntervalSeconds: 10 }, async () => {
       await h.tick();
     });
     await boss.schedule(QUEUES.tick, '* * * * *');
-    await boss.work<{ eventId: string }>(QUEUES.billing, { localConcurrency: 2 }, async (jobs) => {
-      for (const job of jobs) await h.billing(job.data.eventId);
-    });
-    await boss.work<{ sourceId: string }>(QUEUES.products, { localConcurrency: 1 }, async (jobs) => {
-      for (const job of jobs) await h.products(job.data.sourceId);
-    });
+    // the return page also confirms payments directly with Dodo, so a few seconds here are invisible
+    await boss.work<{ eventId: string }>(
+      QUEUES.billing,
+      { localConcurrency: 2, pollingIntervalSeconds: 5 },
+      async (jobs) => {
+        for (const job of jobs) await h.billing(job.data.eventId);
+      },
+    );
+    await boss.work<{ sourceId: string }>(
+      QUEUES.products,
+      { localConcurrency: 1, pollingIntervalSeconds: 10 },
+      async (jobs) => {
+        for (const job of jobs) await h.products(job.data.sourceId);
+      },
+    );
     // one document at a time: parsing is CPU/memory heavy on the single small API box
     await boss.work<{ documentId: string; tempPath: string; kind: string }>(
       QUEUES.knowledge,
-      { localConcurrency: 1 },
+      { localConcurrency: 1, pollingIntervalSeconds: 5 },
       async (jobs) => {
         for (const job of jobs) await h.knowledge(job.data.documentId, job.data.tempPath, job.data.kind);
       },

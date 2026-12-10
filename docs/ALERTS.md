@@ -1,4 +1,4 @@
-# CoWork AI — Alerts
+# Work Engine AI — Alerts
 
 Who this is for: the owner, who is also the on-call person. Each alert says what it watches, where to set it up and what to do first.
 

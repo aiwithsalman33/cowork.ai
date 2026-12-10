@@ -2,10 +2,11 @@ import Link from 'next/link';
 import {
   ArrowRight,
   BookOpen,
-  UserPlus,
-  Workflow,
+  CalendarCheck,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
+  FileText,
   IndianRupee,
   Languages,
   Mail,
@@ -13,7 +14,10 @@ import {
   Phone,
   Plus,
   ShieldCheck,
+  Smartphone,
   Sparkles,
+  UserPlus,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { BRAND, whatsappLink } from '@cowork/shared/brand';
@@ -24,6 +28,9 @@ import { TelegramLogo, WhatsAppLogo } from '@/components/brand-logos';
 import { Button } from '@/components/ui/button';
 import { LandingNav } from '@/components/landing/nav';
 import { ContactForm } from '@/components/landing/contact-form';
+import { cn } from '@/lib/utils';
+
+/* ─────────────────────────────── content ─────────────────────────────── */
 
 const stats = [
   ['24/7', 'Replies, day and night'],
@@ -32,8 +39,17 @@ const stats = [
   ['7', 'AI providers supported'],
 ];
 
+const tools = [
+  { name: 'WhatsApp', logo: <WhatsAppLogo className="h-6 w-6" /> },
+  { name: 'Telegram', logo: <TelegramLogo className="h-6 w-6" /> },
+  { name: 'Google Sheets', logo: <GoogleLogo name="googlesheets" className="h-6 w-6" /> },
+  { name: 'Google Calendar', logo: <GoogleLogo name="googlecalendar" className="h-6 w-6" /> },
+  { name: 'Gmail', logo: <GoogleLogo name="gmail" className="h-6 w-6" /> },
+  { name: 'Google Drive', logo: <GoogleLogo name="googledrive" className="h-6 w-6" /> },
+];
+
 const providers = [
-  { name: 'OpenAI', models: 'GPT-4.1, GPT-5', color: 'bg-neutral-900' },
+  { name: 'OpenAI', models: 'GPT-4.1, GPT-5', color: 'bg-neutral-800' },
   { name: 'Anthropic', models: 'Claude Haiku, Sonnet', color: 'bg-[#c96442]' },
   { name: 'Google', models: 'Gemini Flash, Pro', color: 'bg-[#4285f4]' },
   { name: 'Groq', models: 'Llama 3.3 (fast)', color: 'bg-[#f55036]' },
@@ -45,81 +61,95 @@ const providers = [
 const industries = [
   {
     emoji: '🍛',
-    name: 'Restaurant & Cloud Kitchen',
-    tint: 'from-green-50 to-white border-green-200',
-    pains: ['Orders missed during rush hour', 'Same menu questions all day'],
+    name: 'Restaurants & cloud kitchens',
     gains: ['Takes orders on WhatsApp 24/7', 'Menu & prices from your sheet'],
     chat: [
       ['me', 'Paneer butter masala available tonight?'],
       ['ai', 'Yes! Paneer Butter Masala is ₹260, ready in 25 mins. Want garlic naan with it?'],
-      ['me', '2 naan, deliver to Anna Nagar'],
-      ['ai', 'Done ✅ ₹340 total, arriving by 8:15 PM. Your name please?'],
     ],
   },
   {
     emoji: '💇',
-    name: 'Salon & Spa',
-    tint: 'from-pink-50 to-white border-pink-200',
-    pains: ['Calls while you’re with a client', 'Double bookings'],
+    name: 'Salons & spas',
     gains: ['Books slots in Google Calendar', 'Reminds clients automatically'],
     chat: [
       ['me', 'Hair spa this Saturday evening?'],
       ['ai', 'Saturday we have 5:00 PM or 6:30 PM. Which suits you?'],
-      ['me', '6:30 please'],
-      ['ai', 'Booked ✨ Hair spa, Sat 6:30 PM (₹1,200). See you!'],
     ],
   },
   {
     emoji: '🩺',
-    name: 'Clinic & Diagnostics',
-    tint: 'from-sky-50 to-white border-sky-200',
-    pains: ['Reception lines always busy', 'Repeated timing & fee questions'],
+    name: 'Clinics & diagnostics',
     gains: ['Books consultations 24/7', 'Shares doctor timings & fees'],
     chat: [
       ['me', 'Is Dr. Meena available tomorrow?'],
       ['ai', 'Dr. Meena has 11:00 AM and 4:30 PM free. Consultation is ₹500. Book one?'],
-      ['me', '4:30 for my father'],
-      ['ai', 'Confirmed for 4:30 PM ✅ Please share the patient’s name and age.'],
     ],
   },
   {
     emoji: '🏠',
-    name: 'Real Estate',
-    tint: 'from-green-50 to-white border-green-200',
-    pains: ['Leads enquire and vanish', 'Site visits planned on paper'],
+    name: 'Real estate',
     gains: ['Qualifies budget & location', 'Books site visits, logs leads'],
     chat: [
       ['me', 'Looking for 2BHK near OMR under 70L'],
       ['ai', 'We have 3 options on OMR from ₹58L to ₹68L. Want a site visit this weekend?'],
-      ['me', 'Sunday morning'],
-      ['ai', 'Site visit fixed for Sunday 11 AM 🏡 I’ve shared your details with our agent.'],
     ],
   },
   {
     emoji: '🎓',
-    name: 'Coaching & Tuition',
-    tint: 'from-violet-50 to-white border-violet-200',
-    pains: ['Parents asking fees again and again', 'Demo classes not followed up'],
+    name: 'Coaching & tuition',
     gains: ['Shares batches & fees instantly', 'Books free demo classes'],
     chat: [
       ['me', 'Class 10 maths batch timings?'],
       ['ai', 'Weekday batch 6–7:30 PM, weekend 10 AM–12 PM. Fee ₹2,500/month. Free demo?'],
-      ['me', 'Yes, Saturday'],
-      ['ai', 'Demo booked for Saturday 10 AM 📚 We’ll remind you a day before.'],
     ],
   },
   {
     emoji: '🛍️',
-    name: 'Retail & E-commerce',
-    tint: 'from-emerald-50 to-white border-emerald-200',
-    pains: ['“Is this in stock?” all day', 'COD and delivery questions'],
+    name: 'Retail & e-commerce',
     gains: ['Live stock from Google Sheets', 'Captures orders as leads'],
     chat: [
       ['me', 'Blue kurti size M in stock?'],
       ['ai', 'Yes! 4 left in M, ₹899 with free delivery above ₹999. COD available.'],
-      ['me', 'Book 1, Coimbatore'],
-      ['ai', 'Order noted 🛍️ We’ll confirm on this number within an hour.'],
     ],
+  },
+];
+
+const steps = [
+  {
+    title: 'Teach it your business',
+    text: 'Add your details, upload a price list or link a Google Sheet. Pick a tone and language.',
+  },
+  {
+    title: 'Connect a channel',
+    text: 'Paste a Telegram bot token or connect the WhatsApp Business API. Add a welcome flow if you like.',
+  },
+  {
+    title: 'Let it answer',
+    text: 'Your AI agent replies, captures leads and books appointments. You watch from the inbox and step in any time.',
+  },
+];
+
+const values: { icon: LucideIcon; title: string; text: string }[] = [
+  {
+    icon: IndianRupee,
+    title: 'Fair, simple pricing',
+    text: 'Flat monthly plans in rupees. AI costs go straight to your provider, with no markup.',
+  },
+  {
+    icon: Languages,
+    title: 'Speaks like your customers',
+    text: 'English, Hindi, Tamil, Telugu, Kannada and mixes like Hinglish. It replies the way they write.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Your data stays yours',
+    text: 'Keys encrypted at rest, Google connected through your own OAuth app, and every business isolated.',
+  },
+  {
+    icon: Clock,
+    title: 'Live in minutes',
+    text: 'Templates for welcome menus, FAQs and lead capture. Most businesses go live the same day.',
   },
 ];
 
@@ -150,116 +180,233 @@ const faqs = [
   ],
   [
     'How do I get access?',
-    'Sign up and sign in right away — your 7-day free trial starts instantly. After the trial, pick Starter (₹499) or Growth (₹999).',
+    'Sign up and sign in right away — your 7-day free trial starts instantly. After the trial, pick a paid plan.',
   ],
 ];
 
-function Bubble({ me, children }: { me?: boolean; children: React.ReactNode }) {
+/* ─────────────────────────────── building blocks ─────────────────────────────── */
+
+function Eyebrow({ children, dark }: { children: React.ReactNode; dark?: boolean }) {
   return (
-    <div className={me ? 'flex justify-end' : 'flex'}>
-      <p
-        className={
-          me
-            ? 'max-w-[85%] rounded-xl rounded-br-sm bg-primary px-3 py-2 text-[13px] font-medium text-primary-foreground'
-            : 'max-w-[90%] rounded-xl rounded-bl-sm border bg-card px-3 py-2 text-[13px] shadow-sm'
-        }
+    <span
+      className={cn(
+        'inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em]',
+        dark ? 'text-[#4ADE80]' : 'text-primary',
+      )}
+    >
+      <span className={cn('h-px w-6', dark ? 'bg-[#4ADE80]/60' : 'bg-primary/50')} aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+function SectionHeading({
+  eyebrow,
+  title,
+  sub,
+  dark,
+  align = 'center',
+}: {
+  eyebrow: string;
+  title: string;
+  sub?: string;
+  dark?: boolean;
+  align?: 'center' | 'left';
+}) {
+  return (
+    <div className={cn('max-w-2xl', align === 'center' && 'mx-auto text-center')}>
+      <Eyebrow dark={dark}>{eyebrow}</Eyebrow>
+      <h2
+        className={cn(
+          'mt-4 font-display text-3xl font-bold tracking-tight sm:text-[42px] sm:leading-[1.1]',
+          dark ? 'text-white' : 'text-[#0B1A12]',
+        )}
       >
-        {children}
-      </p>
+        {title}
+      </h2>
+      {sub && (
+        <p className={cn('mt-4 text-base sm:text-lg', dark ? 'text-white/65' : 'text-[#5E6E64]')}>{sub}</p>
+      )}
     </div>
   );
 }
 
-function SectionTitle({ title, sub, pill }: { title: string; sub?: string; pill?: React.ReactNode }) {
+function Check({ children, dark }: { children: React.ReactNode; dark?: boolean }) {
   return (
-    <div className="mx-auto max-w-2xl text-center">
-      {pill}
-      <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">{title}</h2>
-      {sub && <p className="mt-3 text-base text-muted-foreground sm:text-lg">{sub}</p>}
-    </div>
+    <li className={cn('flex gap-2.5 text-[15px]', dark ? 'text-white/80' : 'text-[#26372D]')}>
+      <CheckCircle2 className={cn('mt-0.5 h-4 w-4 shrink-0', dark ? 'text-[#4ADE80]' : 'text-primary')} />
+      {children}
+    </li>
   );
 }
 
-/** Hero illustration: a WhatsApp chat next to a mini flow canvas (HTML/CSS/SVG only). */
-function HeroVisual() {
+/** Faint grid lines that fade out towards the edges (decoration for dark sections). */
+function GridBackdrop() {
   return (
-    <div className="relative mx-auto w-full max-w-[520px]" aria-hidden>
-      <div className="absolute -left-2 top-10 hidden w-[230px] rounded-2xl border border-[#E6EEE9] bg-white p-3 shadow-xl sm:block">
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5E6E64]">
-          Flow · Welcome menu
-        </div>
-        <svg viewBox="0 0 206 210" className="w-full">
-          <defs>
-            <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="0.8" fill="#d3e0d8" />
-            </pattern>
-          </defs>
-          <rect width="206" height="210" rx="10" fill="url(#dots)" />
-          <path
-            d="M103 44 V70 M103 108 C103 130 50 128 50 150 M103 108 C103 130 156 128 156 150"
-            stroke="#9fb5a6"
-            strokeWidth="1.5"
-            fill="none"
-          />
-          <rect x="58" y="14" width="90" height="30" rx="8" fill="#ecfdf3" stroke="#86efac" />
-          <text x="103" y="33" textAnchor="middle" fontSize="10" fontWeight="600" fill="#166534">
-            Start
-          </text>
-          <rect x="38" y="70" width="130" height="38" rx="8" fill="#f5f3ff" stroke="#c4b5fd" />
-          <text x="103" y="86" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="#5b21b6">
-            Buttons
-          </text>
-          <text x="103" y="99" textAnchor="middle" fontSize="8" fill="#5E6E64">
-            Order · Menu · Talk
-          </text>
-          <rect x="8" y="150" width="84" height="34" rx="8" fill="#fffbeb" stroke="#fcd34d" />
-          <text x="50" y="171" textAnchor="middle" fontSize="9" fontWeight="600" fill="#92400e">
-            Question
-          </text>
-          <rect x="114" y="150" width="84" height="34" rx="8" fill="#ecfdf3" stroke="#86efac" />
-          <text x="156" y="171" textAnchor="middle" fontSize="9" fontWeight="600" fill="#166534">
-            AI agent
-          </text>
-        </svg>
-      </div>
-      <div className="ml-auto w-full max-w-[330px] overflow-hidden rounded-[30px] border-[7px] border-zinc-800 bg-white shadow-2xl">
-        <div className="flex items-center gap-2 bg-[#008069] px-4 py-3 text-white">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-xs font-semibold">
-            GL
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 [background-image:linear-gradient(rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.045)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_75%_60%_at_50%_0%,black,transparent)]"
+    />
+  );
+}
+
+/* ─────────────────────────────── hero product mockup ─────────────────────────────── */
+
+const inbox = [
+  { n: 'Priya S', m: 'Can I book a site visit on Sunday?', t: '2m', ch: 'wa', active: true },
+  { n: 'Arjun K', m: 'Price for the 1kg truffle cake?', t: '6m', ch: 'tg' },
+  { n: 'Meena R', m: 'Booked ✅ Sat 6:30 PM', t: '14m', ch: 'wa' },
+  { n: 'Rahul', m: 'Do you deliver to Velachery?', t: '21m', ch: 'wa' },
+];
+
+function HeroMockup() {
+  return (
+    <div className="relative mx-auto mt-16 max-w-5xl lg:mt-20" aria-hidden>
+      {/* glow under the window */}
+      <div className="absolute inset-x-10 -bottom-6 top-10 rounded-[40px] bg-[#22C55E]/25 blur-3xl" />
+
+      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0E2318] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/5">
+        {/* window bar */}
+        <div className="flex items-center gap-2 border-b border-white/10 bg-[#0B1C13] px-4 py-3">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
+          <span className="ml-3 hidden rounded-md bg-white/5 px-3 py-1 font-mono text-[11px] text-white/45 sm:block">
+            {BRAND.url.replace('https://', '')}/conversations
           </span>
-          <div>
-            <div className="text-sm font-semibold">Green Leaf Bakery</div>
-            <div className="text-[11px] opacity-80">online</div>
-          </div>
         </div>
-        <div className="space-y-2 bg-[#efeae2] p-3 text-[13px]">
-          <div className="flex justify-end">
-            <div className="rounded-lg rounded-tr-none bg-[#d9fdd3] px-3 py-1.5 shadow-sm">
-              Hi! Price of chocolate truffle?
+
+        <div className="grid bg-white text-[13px] text-[#0F1F16] md:grid-cols-[230px_1fr] lg:grid-cols-[230px_1fr_220px]">
+          {/* conversation list */}
+          <div className="hidden border-r border-[#E6EEE9] md:block">
+            <div className="border-b border-[#E6EEE9] px-4 py-3 text-xs font-semibold text-[#5E6E64]">
+              Inbox · 4 open
             </div>
-          </div>
-          <div className="flex">
-            <div className="max-w-[88%] rounded-lg rounded-tl-none bg-white px-3 py-1.5 shadow-sm">
-              Chocolate truffle is ₹1,299 for 1 kg 🍫 It’s in stock. Would you like to order?
-            </div>
-          </div>
-          <div className="grid gap-1">
-            {['Order now', 'See the menu', 'Talk to us'].map((b) => (
+            {inbox.map((c) => (
               <div
-                key={b}
-                className="rounded-lg bg-white px-3 py-1.5 text-center font-medium text-[#027eb5] shadow-sm"
+                key={c.n}
+                className={cn(
+                  'flex gap-3 border-b border-[#F0F4F1] px-4 py-3',
+                  c.active && 'bg-[#ECFDF3] shadow-[inset_3px_0_0_#15803D]',
+                )}
               >
-                {b}
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#D3E0D8] text-[11px] font-semibold">
+                  {c.n
+                    .split(' ')
+                    .map((w) => w[0])
+                    .join('')}
+                  <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-white p-px">
+                    {c.ch === 'wa' ? (
+                      <WhatsAppLogo className="h-3 w-3" />
+                    ) : (
+                      <TelegramLogo className="h-3 w-3" />
+                    )}
+                  </span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex justify-between gap-2">
+                    <span className="truncate font-semibold">{c.n}</span>
+                    <span className="text-[11px] text-[#8A9A90]">{c.t}</span>
+                  </span>
+                  <span className="block truncate text-xs text-[#5E6E64]">{c.m}</span>
+                </span>
               </div>
             ))}
           </div>
-          <div className="flex justify-end">
-            <div className="rounded-lg rounded-tr-none bg-[#d9fdd3] px-3 py-1.5 shadow-sm">Order now</div>
-          </div>
-          <div className="flex">
-            <div className="max-w-[88%] rounded-lg rounded-tl-none bg-white px-3 py-1.5 shadow-sm">
-              Lovely! Your name, please?
+
+          {/* thread */}
+          <div className="flex min-h-[340px] flex-col">
+            <div className="flex items-center justify-between border-b border-[#E6EEE9] px-5 py-3">
+              <div>
+                <div className="font-semibold">Priya S</div>
+                <div className="text-[11px] text-[#5E6E64]">WhatsApp · +91 98•• ••• 210</div>
+              </div>
+              <span className="flex items-center gap-1.5 rounded-full bg-[#ECFDF3] px-2.5 py-1 text-[11px] font-semibold text-primary">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> AI replying
+              </span>
             </div>
+            <div className="flex-1 space-y-3 bg-[#F7FAF8] px-5 py-5">
+              <div className="flex justify-end">
+                <p className="max-w-[78%] rounded-2xl rounded-br-sm bg-[#15803D] px-3.5 py-2 text-white">
+                  Looking for a 2BHK near OMR under 70L
+                </p>
+              </div>
+              <div className="flex">
+                <p className="max-w-[82%] rounded-2xl rounded-bl-sm border border-[#E6EEE9] bg-white px-3.5 py-2 shadow-sm">
+                  We have 3 options on OMR from ₹58L to ₹68L 🏡 Shall I book a site visit this weekend?
+                </p>
+              </div>
+              <div className="flex justify-end">
+                <p className="max-w-[78%] rounded-2xl rounded-br-sm bg-[#15803D] px-3.5 py-2 text-white">
+                  Sunday morning works
+                </p>
+              </div>
+              <div className="flex flex-col items-start gap-1.5">
+                <p className="max-w-[82%] rounded-2xl rounded-bl-sm border border-[#E6EEE9] bg-white px-3.5 py-2 shadow-sm">
+                  Site visit fixed for Sunday 11 AM ✅ I’ve shared your details with our team.
+                </p>
+                <span className="flex flex-wrap gap-1.5 pl-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#5E6E64] ring-1 ring-[#E6EEE9]">
+                    <CalendarCheck className="h-3 w-3 text-primary" /> book_appointment
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#5E6E64] ring-1 ring-[#E6EEE9]">
+                    <UserPlus className="h-3 w-3 text-primary" /> capture_lead
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* customer panel */}
+          <div className="hidden border-l border-[#E6EEE9] p-4 lg:block">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#8A9A90]">Customer</div>
+            <div className="mt-3 rounded-xl bg-[#F7FAF8] p-3">
+              <div className="font-semibold">Priya S</div>
+              <div className="mt-0.5 text-xs text-[#5E6E64]">Returning · 3rd chat</div>
+            </div>
+            <div className="mt-4 text-xs font-semibold uppercase tracking-wider text-[#8A9A90]">Learned</div>
+            <dl className="mt-2 grid gap-1.5 text-xs">
+              {[
+                ['Budget', 'Under ₹70L'],
+                ['Looking for', '2BHK, OMR'],
+                ['Visit', 'Sun, 11 AM'],
+              ].map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex justify-between gap-2 rounded-lg border border-[#E6EEE9] px-2.5 py-1.5"
+                >
+                  <dt className="text-[#5E6E64]">{k}</dt>
+                  <dd className="font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-4 rounded-xl border border-dashed border-[#BBF7D0] bg-[#ECFDF3]/60 p-3 text-xs text-[#14532D]">
+              Lead saved to Google Sheets
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* floating notifications */}
+      <div className="absolute -bottom-8 -left-8 hidden w-60 rounded-2xl border border-[#E6EEE9] bg-white p-3.5 shadow-2xl xl:block">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ECFDF3] text-primary">
+            <UserPlus className="h-4 w-4" />
+          </span>
+          <div className="text-[13px]">
+            <div className="font-semibold text-[#0F1F16]">New lead captured</div>
+            <div className="text-xs text-[#5E6E64]">Priya · 2BHK · OMR</div>
+          </div>
+        </div>
+      </div>
+      <div className="absolute -bottom-14 -right-8 hidden w-64 rounded-2xl border border-[#E6EEE9] bg-white p-3.5 shadow-2xl xl:block">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+            <CalendarCheck className="h-4 w-4" />
+          </span>
+          <div className="text-[13px]">
+            <div className="font-semibold text-[#0F1F16]">Appointment booked</div>
+            <div className="text-xs text-[#5E6E64]">Sunday 11:00 AM · Google Calendar</div>
           </div>
         </div>
       </div>
@@ -267,10 +414,105 @@ function HeroVisual() {
   );
 }
 
-function MiniCard({ children }: { children: React.ReactNode }) {
+/* ─────────────────────────────── feature visuals ─────────────────────────────── */
+
+function VisualAgent() {
   return (
-    <div className="rounded-3xl border border-[#E6EEE9] bg-white p-6 shadow-[0_20px_50px_-25px_rgba(15,80,40,0.35)]">
-      {children}
+    <div className="grid gap-2.5 text-sm">
+      <div className="ml-auto max-w-[75%] rounded-2xl rounded-br-sm bg-[#ECFDF3] px-3.5 py-2 text-[#14532D]">
+        Kal subah open ho?
+      </div>
+      <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-[#E6EEE9] bg-white px-3.5 py-2">
+        Haan ji! Kal subah 9 baje se open hain 😊 Kuch reserve karun?
+      </div>
+      <div className="ml-auto max-w-[75%] rounded-2xl rounded-br-sm bg-[#ECFDF3] px-3.5 py-2 text-[#14532D]">
+        நாளை டெலிவரி இருக்கா?
+      </div>
+      <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-[#E6EEE9] bg-white px-3.5 py-2">
+        ஆமாம்! நாளை காலை 10 மணி முதல் டெலிவரி உண்டு 🚚
+      </div>
+    </div>
+  );
+}
+
+function VisualFlow() {
+  return (
+    <div className="grid gap-2">
+      {[
+        ['Start', 'bg-[#ECFDF3] text-[#166534] ring-[#BBF7D0]'],
+        ['Buttons: Order · Menu · Talk', 'bg-violet-50 text-violet-800 ring-violet-200'],
+        ['Question: your name?', 'bg-amber-50 text-amber-800 ring-amber-200'],
+        ['Save lead → AI agent', 'bg-[#ECFDF3] text-[#166534] ring-[#BBF7D0]'],
+      ].map(([t, c], i, all) => (
+        <div key={t} className="flex flex-col items-center">
+          <span className={cn('w-full rounded-xl px-3 py-2 text-center text-[13px] font-medium ring-1', c)}>
+            {t}
+          </span>
+          {i < all.length - 1 && <span className="h-2 w-px bg-[#C9D8CF]" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function VisualKnowledge() {
+  return (
+    <div className="grid gap-2 text-[13px]">
+      {[
+        { icon: FileText, n: 'Menu and prices.pdf', d: 'Information' },
+        { icon: FileSpreadsheet, n: 'Stock.xlsx', d: 'Products · 240 rows' },
+        { icon: FileSpreadsheet, n: 'FAQ (Google Sheet)', d: 'Synced 5 min ago' },
+      ].map(({ icon: Icon, n, d }) => (
+        <div
+          key={n}
+          className="flex items-center gap-3 rounded-xl border border-[#E6EEE9] bg-white px-3 py-2.5"
+        >
+          <Icon className="h-4 w-4 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 truncate font-medium">{n}</span>
+          <span className="shrink-0 text-xs text-[#5E6E64]">{d}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function VisualLeads() {
+  return (
+    <div className="grid gap-2 text-[13px]">
+      {[
+        ['Ravi Kumar', 'Cake order · ₹1,299', 'New'],
+        ['Anita', 'Hair spa · Sat 6:30 PM', 'Booked'],
+        ['Suresh', '2BHK · OMR', 'Visit'],
+      ].map(([n, d, s]) => (
+        <div
+          key={n}
+          className="flex items-center gap-3 rounded-xl border border-[#E6EEE9] bg-white px-3 py-2.5"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#ECFDF3] text-[11px] font-semibold text-primary">
+            {n[0]}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{n}</span>
+            <span className="block truncate text-xs text-[#5E6E64]">{d}</span>
+          </span>
+          <span className="rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[11px] font-semibold text-primary">
+            {s}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function VisualBoss() {
+  return (
+    <div className="grid gap-2 text-sm">
+      <div className="ml-auto rounded-2xl rounded-br-sm bg-[#0B1A12] px-3.5 py-2 font-mono text-[13px] text-[#4ADE80]">
+        stats
+      </div>
+      <div className="max-w-[90%] rounded-2xl rounded-bl-sm border border-[#E6EEE9] bg-white px-3.5 py-2">
+        Today: 42 chats · 9 leads · 3 bookings 📈
+      </div>
     </div>
   );
 }
@@ -279,172 +521,83 @@ const features: {
   icon: LucideIcon;
   title: string;
   text: string;
-  points: string[];
+  points?: string[];
   visual: React.ReactNode;
+  span: string;
 }[] = [
   {
     icon: Sparkles,
     title: 'An AI agent that knows your business',
-    text: 'It answers in your tone and your customers’ language, from what you teach it. Bring your own AI key and pay the provider directly.',
-    points: [
-      'English, Hindi, Hinglish, Tamil, Telugu and more',
-      'Remembers returning customers',
-      'Hands over to you any time',
-    ],
-    visual: (
-      <MiniCard>
-        <div className="grid gap-2 text-sm">
-          <div className="ml-auto max-w-[80%] rounded-2xl rounded-tr-sm bg-[#ECFDF3] px-3.5 py-2">
-            Kal subah open ho?
-          </div>
-          <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-[#F7FAF8] px-3.5 py-2">
-            Haan ji! Kal subah 9 baje se open hain 😊 Kuch reserve karun?
-          </div>
-        </div>
-      </MiniCard>
-    ),
+    text: 'It answers in your tone and your customers’ language, from what you teach it. It remembers returning customers and hands over to you any time.',
+    points: ['English, Hindi, Hinglish, Tamil, Telugu and more', 'Bring your own AI key, no markup'],
+    visual: <VisualAgent />,
+    span: 'lg:col-span-4',
+  },
+  {
+    icon: Smartphone,
+    title: 'Boss Mode',
+    text: 'Message your own agent to check today’s numbers, add a product, update a FAQ or pause replies.',
+    visual: <VisualBoss />,
+    span: 'lg:col-span-2',
   },
   {
     icon: Workflow,
-    title: 'Flows with buttons, lists and questions',
-    text: 'Build guided chats on a visual canvas. Menus, lead forms and booking requests run on WhatsApp and Telegram, and the AI steps in when needed.',
-    points: [
-      'Templates: welcome menu, FAQ bot, lead capture',
-      'Test in a phone preview before going live',
-      'Turn each flow on or off',
-    ],
-    visual: (
-      <MiniCard>
-        <div className="grid gap-2">
-          {['Start', 'Buttons: Order · Menu · Talk', 'Question: your name?', 'Save lead'].map((t, i) => (
-            <div key={t} className="flex items-center gap-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ECFDF3] text-xs font-semibold text-primary">
-                {i + 1}
-              </span>
-              <span className="flex-1 rounded-xl border border-[#E6EEE9] px-3 py-2 text-sm">{t}</span>
-            </div>
-          ))}
-        </div>
-      </MiniCard>
-    ),
+    title: 'Flows with buttons and lists',
+    text: 'Build guided chats on a visual canvas. Test them in a phone preview, then turn them on.',
+    visual: <VisualFlow />,
+    span: 'lg:col-span-2',
   },
   {
     icon: BookOpen,
-    title: 'Knowledge from documents and sheets',
-    text: 'Upload PDFs and Word files, CSV or Excel, or link a Google Sheet. Use a sheet as information or as a product catalogue with live prices and stock.',
-    points: [
-      'Syncs Google Sheets every 30 minutes',
-      'Quotes exact prices and stock',
-      'Test what the AI would answer',
-    ],
-    visual: (
-      <MiniCard>
-        <div className="grid gap-2 text-sm">
-          {[
-            ['Menu and prices.pdf', 'Information'],
-            ['Stock.xlsx', 'Products · 240 rows'],
-            ['FAQ (Google Sheet)', 'Information · synced 5 min ago'],
-          ].map(([n, d]) => (
-            <div key={n} className="flex items-center justify-between rounded-xl bg-[#F7FAF8] px-3.5 py-2.5">
-              <span className="font-medium">{n}</span>
-              <span className="text-xs text-[#5E6E64]">{d}</span>
-            </div>
-          ))}
-        </div>
-      </MiniCard>
-    ),
+    title: 'Knowledge from docs and sheets',
+    text: 'PDFs, Word, CSV, Excel or a Google Sheet. Live prices and stock, synced every 30 minutes.',
+    visual: <VisualKnowledge />,
+    span: 'lg:col-span-2',
   },
   {
     icon: UserPlus,
-    title: 'Leads and appointments, captured for you',
-    text: 'Every enquiry becomes a lead with name, phone and interest. Bookings land in a calendar and in Google Calendar.',
-    points: ['Tags and CSV export', 'Week calendar of bookings', 'Leads sent to your Google Sheet'],
-    visual: (
-      <MiniCard>
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
-          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-            <div key={i} className="text-[#5E6E64]">
-              {d}
-            </div>
-          ))}
-          {Array.from({ length: 14 }).map((_, i) => (
-            <div
-              key={i}
-              className={`h-10 rounded-lg ${[2, 4, 8, 11].includes(i) ? 'bg-primary/80' : 'bg-[#F7FAF8]'}`}
-            />
-          ))}
-        </div>
-      </MiniCard>
-    ),
-  },
-  {
-    icon: Phone,
-    title: 'Boss Mode: run it from your phone',
-    text: 'Message your own agent to check today’s numbers, add a product, update a FAQ or pause replies.',
-    points: [
-      '“stats”, “product: …”, “faq: …”',
-      'Works on WhatsApp and Telegram',
-      'Only your verified number',
-    ],
-    visual: (
-      <MiniCard>
-        <div className="grid gap-2 text-sm">
-          <div className="ml-auto rounded-2xl rounded-tr-sm bg-[#ECFDF3] px-3.5 py-2 font-mono text-[13px]">
-            stats
-          </div>
-          <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-[#F7FAF8] px-3.5 py-2">
-            Today: 42 chats · 9 leads · 3 bookings 📈
-          </div>
-        </div>
-      </MiniCard>
-    ),
+    title: 'Leads and appointments',
+    text: 'Every enquiry becomes a lead. Bookings land in your calendar and in Google Calendar.',
+    visual: <VisualLeads />,
+    span: 'lg:col-span-2',
   },
 ];
 
-const steps = [
-  {
-    title: 'Teach it your business',
-    text: 'Add your details, upload a price list or link a Google Sheet. Pick a tone and language.',
-  },
-  {
-    title: 'Connect a channel',
-    text: 'Paste a Telegram bot token or connect the WhatsApp Business API. Add a welcome flow if you like.',
-  },
-  {
-    title: 'Let it answer',
-    text: 'Your co-worker replies, captures leads and books appointments. You watch from the inbox and step in any time.',
-  },
-];
+/* ─────────────────────────────── page ─────────────────────────────── */
 
 export default function Home() {
   return (
-    <div className="min-h-dvh overflow-x-hidden">
+    <div className="min-h-dvh overflow-x-clip bg-white">
       <LandingNav />
 
       {/* ───────── Hero ───────── */}
-      <section className="relative overflow-hidden bg-[#F7FAF8]">
+      <section className="relative isolate -mt-16 overflow-hidden bg-[#06140D] pb-20 pt-32 text-white sm:pt-36">
+        <GridBackdrop />
         <div
-          className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#BBF7D0]/50 blur-3xl"
           aria-hidden
+          className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[620px] w-[1000px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(34,197,94,0.28),transparent)]"
         />
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
-          <div className="relative">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-primary shadow-sm ring-1 ring-primary/15">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> 7-day free trial · Made
-              in India
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-3xl text-center">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-white/80 backdrop-blur">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#4ADE80]" />
+              7-day free trial · Made in India
             </span>
-            <h1 className="mt-6 font-display text-[44px] font-bold leading-[1.04] tracking-tight text-[#0F1F16] sm:text-6xl">
-              Every customer message answered in seconds.
+            <h1 className="mt-7 font-display text-[42px] font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-[68px]">
+              The AI engine behind{' '}
+              <span className="bg-gradient-to-r from-[#4ADE80] via-[#22C55E] to-[#86EFAC] bg-clip-text text-transparent">
+                every customer chat
+              </span>
             </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#5E6E64]">
-              {BRAND.name} is an AI co-worker for WhatsApp and Telegram. It answers questions from your
-              documents and price lists, guides customers with menus and buttons, books appointments and
-              captures leads, in your customers’ language, around the clock.
+            <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/65">
+              {BRAND.name} answers your customers on WhatsApp and Telegram in seconds — from your documents
+              and price lists, in their language. It books appointments, captures leads and guides chats with
+              menus and buttons, around the clock.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
               <Button
                 size="lg"
-                className="h-12 rounded-full px-7 text-base shadow-lg shadow-primary/25"
+                className="h-12 rounded-full bg-[#22C55E] px-7 text-base font-semibold text-[#052E14] shadow-[0_8px_30px_-6px_rgba(34,197,94,0.6)] hover:bg-[#4ADE80]"
                 asChild
               >
                 <Link href="/signup">
@@ -454,40 +607,33 @@ export default function Home() {
               <Button
                 size="lg"
                 variant="outline"
-                className="h-12 rounded-full bg-white px-7 text-base"
+                className="h-12 rounded-full border-white/15 bg-white/5 px-7 text-base text-white hover:bg-white/10 hover:text-white"
                 asChild
               >
-                <Link href="#how">See how it works</Link>
+                <Link href="#contact">Book a demo</Link>
               </Button>
             </div>
-            <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#5E6E64]">
+            <ul className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-white/60">
               {['15-minute setup', 'No credit card', 'Bring your own AI key'].map((t) => (
-                <span key={t} className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 text-primary" /> {t}
-                </span>
+                <li key={t} className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" /> {t}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
-          <HeroVisual />
+          <HeroMockup />
         </div>
       </section>
 
       {/* ───────── Works with ───────── */}
-      <section className="border-y bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-5 px-4 py-9 sm:px-6 md:flex-row md:justify-between">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5E6E64]">
+      <section className="border-b border-[#E6EEE9] bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+          <p className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-[#8A9A90]">
             Works with the tools you already use
           </p>
-          <ul className="flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
-            {[
-              { name: 'WhatsApp', logo: <WhatsAppLogo className="h-7 w-7" /> },
-              { name: 'Telegram', logo: <TelegramLogo className="h-7 w-7" /> },
-              { name: 'Sheets', logo: <GoogleLogo name="googlesheets" className="h-7 w-7" /> },
-              { name: 'Calendar', logo: <GoogleLogo name="googlecalendar" className="h-7 w-7" /> },
-              { name: 'Gmail', logo: <GoogleLogo name="gmail" className="h-7 w-7" /> },
-              { name: 'Drive', logo: <GoogleLogo name="googledrive" className="h-7 w-7" /> },
-            ].map((t) => (
-              <li key={t.name} className="flex items-center gap-2 text-sm font-semibold text-[#0F1F16]">
+          <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-5">
+            {tools.map((t) => (
+              <li key={t.name} className="flex items-center gap-2.5 text-[15px] font-semibold text-[#26372D]">
                 {t.logo} {t.name}
               </li>
             ))}
@@ -496,149 +642,190 @@ export default function Home() {
       </section>
 
       {/* ───────── Numbers ───────── */}
-      <section className="bg-[#F7FAF8]">
-        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 pt-16 sm:px-6 md:grid-cols-4">
-          {stats.map(([v, l]) => (
-            <div key={l} className="rounded-2xl border border-[#E6EEE9] bg-white px-6 py-5 text-center">
-              <div className="font-display text-3xl font-bold text-primary">{v}</div>
-              <div className="mt-1 text-sm text-[#5E6E64]">{l}</div>
-            </div>
-          ))}
+      <section className="bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+          <dl className="grid grid-cols-2 divide-[#E6EEE9] overflow-hidden rounded-3xl border border-[#E6EEE9] bg-[#F7FAF8] md:grid-cols-4 md:divide-x">
+            {stats.map(([v, l]) => (
+              <div key={l} className="px-6 py-8 text-center">
+                <dt className="sr-only">{l}</dt>
+                <dd className="font-display text-4xl font-bold tracking-tight text-[#0B1A12]">{v}</dd>
+                <dd className="mt-1.5 text-sm text-[#5E6E64]">{l}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
-      {/* ───────── Features (alternating rows) ───────── */}
-      <section id="features" className="scroll-mt-20 bg-[#F7FAF8] py-24">
+      {/* ───────── Features (bento) ───────── */}
+      <section id="features" className="scroll-mt-20 bg-white pb-24 pt-8">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionTitle
+          <SectionHeading
+            eyebrow="Features"
             title="Everything your front desk does, on chat"
-            sub="One co-worker for every conversation. No prompts to write."
+            sub="One AI agent for every conversation. No prompts to write, no code."
           />
-          <div className="mt-16 grid gap-20">
-            {features.map((f, i) => (
-              <div key={f.title} className="grid items-center gap-10 md:grid-cols-2">
-                <div className={i % 2 ? 'md:order-2' : undefined}>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ECFDF3] text-primary">
-                    <f.icon className="h-5 w-5" strokeWidth={1.75} />
-                  </span>
-                  <h3 className="mt-5 font-display text-2xl font-semibold text-[#0F1F16] sm:text-3xl">
-                    {f.title}
-                  </h3>
-                  <p className="mt-3 text-[16px] leading-relaxed text-[#5E6E64]">{f.text}</p>
-                  <ul className="mt-5 grid gap-2">
-                    {f.points.map((p) => (
-                      <li key={p} className="flex gap-2 text-[15px] text-[#0F1F16]">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {p}
-                      </li>
-                    ))}
-                  </ul>
+          <div className="mt-14 grid gap-5 lg:grid-cols-6">
+            {features.map((f) => (
+              <article
+                key={f.title}
+                className={cn(
+                  'group flex flex-col rounded-3xl border border-[#E6EEE9] bg-[#F7FAF8] p-6 transition-shadow hover:shadow-[0_24px_60px_-30px_rgba(15,80,40,0.35)] sm:p-7',
+                  f.span,
+                )}
+              >
+                <div
+                  className={cn('grid gap-6', f.span === 'lg:col-span-4' && 'md:grid-cols-2 md:items-center')}
+                >
+                  <div>
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-primary shadow-sm ring-1 ring-[#E6EEE9]">
+                      <f.icon className="h-5 w-5" strokeWidth={1.75} />
+                    </span>
+                    <h3 className="mt-5 font-display text-xl font-semibold text-[#0B1A12]">{f.title}</h3>
+                    <p className="mt-2 text-[15px] leading-relaxed text-[#5E6E64]">{f.text}</p>
+                    {f.points && (
+                      <ul className="mt-4 grid gap-2">
+                        {f.points.map((p) => (
+                          <Check key={p}>{p}</Check>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="rounded-2xl bg-white/70 p-4 ring-1 ring-[#E6EEE9]" aria-hidden>
+                    {f.visual}
+                  </div>
                 </div>
-                <div className={i % 2 ? 'md:order-1' : undefined}>{f.visual}</div>
-              </div>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
       {/* ───────── How it works ───────── */}
-      <section id="how" className="scroll-mt-20 border-y bg-white py-24">
+      <section id="how" className="scroll-mt-20 border-y border-[#E6EEE9] bg-[#F7FAF8] py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionTitle
+          <SectionHeading
+            eyebrow="How it works"
             title="Live in three steps"
             sub="Most businesses are answering customers within 15 minutes."
           />
-          <ol className="mt-14 grid gap-6 md:grid-cols-3">
+          <ol className="relative mt-16 grid gap-6 md:grid-cols-3">
+            <span
+              aria-hidden
+              className="absolute left-[16.6%] right-[16.6%] top-6 hidden h-px bg-gradient-to-r from-transparent via-[#BBF7D0] to-transparent md:block"
+            />
             {steps.map((s, i) => (
-              <li key={s.title} className="relative rounded-2xl border border-border/80 bg-[#F7FAF8] p-7">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary font-display text-lg font-semibold text-white">
+              <li key={s.title} className="relative text-center">
+                <span className="relative mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0B1A12] font-display text-lg font-bold text-[#4ADE80] shadow-lg">
                   {i + 1}
                 </span>
-                <h3 className="mt-5 font-display text-xl font-semibold text-[#0F1F16]">{s.title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-[#5E6E64]">{s.text}</p>
+                <h3 className="mt-6 font-display text-xl font-semibold text-[#0B1A12]">{s.title}</h3>
+                <p className="mx-auto mt-2 max-w-xs text-[15px] leading-relaxed text-[#5E6E64]">{s.text}</p>
               </li>
             ))}
           </ol>
+          <div className="mt-12 text-center">
+            <Button size="lg" className="h-12 rounded-full px-7 text-base" asChild>
+              <Link href="/signup">
+                Set up your agent free <ArrowRight />
+              </Link>
+            </Button>
+          </div>
         </div>
       </section>
 
-      {/* ───────── Providers ───────── */}
-      <section className="bg-white py-24">
-        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.2fr]">
+      {/* ───────── Bring your own AI (dark band) ───────── */}
+      <section className="relative isolate overflow-hidden bg-[#06140D] py-24 text-white">
+        <GridBackdrop />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-40 top-10 -z-10 h-[460px] w-[460px] rounded-full bg-[radial-gradient(closest-side,rgba(34,197,94,0.22),transparent)]"
+        />
+        <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 sm:px-6 lg:grid-cols-[1fr_1.15fr]">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-              Bring your own AI
-            </span>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#0F1F16] sm:text-4xl">
-              Your model, your key, your costs.
-            </h2>
-            <p className="mt-4 text-[16px] leading-relaxed text-[#5E6E64]">
-              Connect an API key from the provider you trust. You pay them directly at their price, with no
-              markup from us, and you can switch models any time. Add a fallback model so replies keep flowing
-              if one provider is busy.
-            </p>
-            <p className="mt-4 text-sm text-[#5E6E64]">
-              New to AI keys?{' '}
-              <span className="font-semibold text-primary">Groq and Google Gemini have free tiers</span> that
-              are perfect to start.
-            </p>
+            <SectionHeading
+              dark
+              align="left"
+              eyebrow="Bring your own AI"
+              title="Your model, your key, your costs."
+              sub="Connect an API key from the provider you trust. You pay them directly at their price, with no markup from us, and you can switch models any time."
+            />
+            <ul className="mt-7 grid gap-3">
+              <Check dark>Add a fallback model so replies keep flowing if one provider is busy</Check>
+              <Check dark>Groq and Google Gemini have free tiers that are perfect to start</Check>
+              <Check dark>Keys are encrypted at rest; only the last 4 characters are ever shown</Check>
+            </ul>
           </div>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {providers.map((p) => (
               <li
                 key={p.name}
-                className="flex items-center gap-3 rounded-2xl border border-[#E6EEE9] bg-[#F7FAF8] p-4"
+                className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur transition-colors hover:border-white/20 hover:bg-white/[0.07]"
               >
                 <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-base font-bold text-white ${p.color}`}
+                  className={cn(
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-base font-bold text-white',
+                    p.color,
+                  )}
                 >
                   {p.name[0]}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-[#0F1F16]">{p.name}</span>
-                  <span className="block truncate text-xs text-[#5E6E64]">{p.models}</span>
+                  <span className="block truncate text-sm font-semibold">{p.name}</span>
+                  <span className="block truncate text-xs text-white/55">{p.models}</span>
                 </span>
               </li>
             ))}
+            <li className="flex items-center justify-center rounded-2xl border border-dashed border-white/15 p-4 text-center text-xs text-white/50">
+              Switch any time
+            </li>
           </ul>
         </div>
       </section>
 
       {/* ───────── Use cases ───────── */}
-      <section id="use-cases" className="scroll-mt-20 border-y bg-[#F7FAF8] py-24">
+      <section id="use-cases" className="scroll-mt-20 bg-white py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionTitle
+          <SectionHeading
+            eyebrow="Use cases"
             title="Built for businesses that live on chat"
-            sub="See how CoWork handles real conversations in your industry."
+            sub={`See how ${BRAND.name} handles real conversations in your industry.`}
           />
           <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {industries.map((ind) => (
               <article
                 key={ind.name}
-                className="flex flex-col overflow-hidden rounded-3xl border border-[#E6EEE9] bg-white"
+                className="flex flex-col overflow-hidden rounded-3xl border border-[#E6EEE9] bg-white transition-shadow hover:shadow-[0_24px_60px_-30px_rgba(15,80,40,0.35)]"
               >
                 <div className="p-6">
-                  <h3 className="flex items-center gap-3 font-display text-lg font-semibold text-[#0F1F16]">
+                  <h3 className="flex items-center gap-3 font-display text-lg font-semibold text-[#0B1A12]">
                     <span
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-[#ECFDF3] text-xl"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7FAF8] text-xl ring-1 ring-[#E6EEE9]"
                       aria-hidden
                     >
                       {ind.emoji}
                     </span>
                     {ind.name}
                   </h3>
-                  <ul className="mt-4 grid gap-1.5 text-sm">
+                  <ul className="mt-4 grid gap-1.5">
                     {ind.gains.map((g) => (
-                      <li key={g} className="flex items-center gap-2 text-[#0F1F16]">
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" /> {g}
-                      </li>
+                      <Check key={g}>{g}</Check>
                     ))}
                   </ul>
                 </div>
-                <div className="mt-auto space-y-2 bg-[#efeae2] p-4">
-                  {ind.chat.slice(0, 3).map(([who, text], i) => (
-                    <Bubble key={i} me={who === 'me'}>
-                      {text}
-                    </Bubble>
+                <div className="mt-auto space-y-2 border-t border-[#E6EEE9] bg-[#F7FAF8] p-4" aria-hidden>
+                  {ind.chat.map(([who, text], i) => (
+                    <div key={i} className={who === 'me' ? 'flex justify-end' : 'flex'}>
+                      <p
+                        className={cn(
+                          'text-[13px]',
+                          who === 'me'
+                            ? 'max-w-[85%] rounded-2xl rounded-br-sm bg-[#15803D] px-3 py-2 text-white'
+                            : 'max-w-[90%] rounded-2xl rounded-bl-sm border border-[#E6EEE9] bg-white px-3 py-2',
+                        )}
+                      >
+                        {text}
+                      </p>
+                    </div>
                   ))}
                 </div>
               </article>
@@ -647,41 +834,21 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ───────── Why CoWork ───────── */}
-      <section className="bg-white py-24">
+      {/* ───────── Why us ───────── */}
+      <section className="border-t border-[#E6EEE9] bg-[#F7FAF8] py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionTitle
-            title="Why businesses choose CoWork"
+          <SectionHeading
+            eyebrow={`Why ${BRAND.name}`}
+            title="Made for how Indian businesses sell"
             sub="Built in India for businesses that sell on WhatsApp and Telegram."
           />
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                icon: IndianRupee,
-                title: 'Fair, simple pricing',
-                text: 'Flat monthly plans in rupees. AI costs go straight to your provider, with no markup.',
-              },
-              {
-                icon: Languages,
-                title: 'Speaks like your customers',
-                text: 'English, Hindi, Tamil, Telugu, Kannada and mixes like Hinglish. It replies the way they write.',
-              },
-              {
-                icon: ShieldCheck,
-                title: 'Your data stays yours',
-                text: 'Keys encrypted at rest, Google connected through your own OAuth app, and every tenant isolated.',
-              },
-              {
-                icon: Clock,
-                title: 'Live in minutes',
-                text: 'Templates for welcome menus, FAQs and lead capture. Most businesses go live the same day.',
-              },
-            ].map(({ icon: Icon, title, text }) => (
-              <div key={title} className="rounded-2xl border border-[#E6EEE9] bg-[#F7FAF8] p-6">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-primary shadow-sm">
+            {values.map(({ icon: Icon, title, text }) => (
+              <div key={title} className="rounded-3xl border border-[#E6EEE9] bg-white p-6">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECFDF3] text-primary">
                   <Icon className="h-5 w-5" strokeWidth={1.75} />
                 </span>
-                <h3 className="mt-5 font-display text-lg font-semibold text-[#0F1F16]">{title}</h3>
+                <h3 className="mt-5 font-display text-lg font-semibold text-[#0B1A12]">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#5E6E64]">{text}</p>
               </div>
             ))}
@@ -690,26 +857,25 @@ export default function Home() {
       </section>
 
       {/* ───────── Pricing ───────── */}
-      <section id="pricing" className="scroll-mt-20 border-y bg-[#F7FAF8] py-24">
+      <section id="pricing" className="scroll-mt-20 bg-white py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionTitle
+          <SectionHeading
+            eyebrow="Pricing"
             title="Simple plans that grow with you"
             sub="Start with a 7-day free trial. No card needed. Upgrade when you’re ready."
           />
           <PricingCards />
-          <p className="mt-6 text-center text-sm text-[#5E6E64]">
+          <p className="mt-8 text-center text-sm text-[#5E6E64]">
             All plans include flows, knowledge sources, leads and appointments. Prices in INR.
           </p>
         </div>
       </section>
 
       {/* ───────── FAQ ───────── */}
-      <section id="faq" className="scroll-mt-20 bg-white py-24">
+      <section id="faq" className="scroll-mt-20 border-t border-[#E6EEE9] bg-[#F7FAF8] py-24">
         <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.6fr]">
           <div>
-            <h2 className="font-display text-3xl font-bold tracking-tight text-[#0F1F16] sm:text-4xl">
-              Frequently asked questions
-            </h2>
+            <SectionHeading align="left" eyebrow="FAQ" title="Questions, answered" />
             <p className="mt-4 text-[#5E6E64]">
               Can’t find what you’re looking for? Email{' '}
               <a
@@ -721,10 +887,13 @@ export default function Home() {
               or WhatsApp {BRAND.phoneDisplay}.
             </p>
           </div>
-          <div className="divide-y rounded-2xl border border-[#E6EEE9]">
+          <div className="grid gap-3">
             {faqs.map(([q, a]) => (
-              <details key={q} className="group px-6 py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-[#0F1F16]">
+              <details
+                key={q}
+                className="group rounded-2xl border border-[#E6EEE9] bg-white px-6 py-5 transition-colors open:border-[#BBF7D0]"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-[#0B1A12] [&::-webkit-details-marker]:hidden">
                   {q}
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#ECFDF3] text-primary transition-transform group-open:rotate-45">
                     <Plus className="h-4 w-4" />
@@ -738,17 +907,15 @@ export default function Home() {
       </section>
 
       {/* ───────── Contact ───────── */}
-      <section id="contact" className="scroll-mt-20 border-t bg-[#F7FAF8] py-24">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.3fr]">
+      <section id="contact" className="scroll-mt-20 bg-white py-24">
+        <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.3fr]">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Talk to us</span>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#0F1F16] sm:text-4xl">
-              Book a demo or get setup help
-            </h2>
-            <p className="mt-4 text-[#5E6E64]">
-              Tell us about your business and we’ll show you CoWork working on your own WhatsApp number.
-              Messages reach our team directly.
-            </p>
+            <SectionHeading
+              align="left"
+              eyebrow="Talk to us"
+              title="Book a demo or get setup help"
+              sub={`Tell us about your business and we’ll show you ${BRAND.name} working on your own WhatsApp number. Messages reach our team directly.`}
+            />
             <div className="mt-8 grid gap-3">
               {[
                 {
@@ -765,15 +932,16 @@ export default function Home() {
                   href={href}
                   target={href.startsWith('http') ? '_blank' : undefined}
                   rel="noreferrer"
-                  className="flex items-center gap-4 rounded-2xl border border-[#E6EEE9] bg-white p-4 transition-colors hover:border-primary/40"
+                  className="flex items-center gap-4 rounded-2xl border border-[#E6EEE9] bg-[#F7FAF8] p-4 transition-colors hover:border-primary/40 hover:bg-white"
                 >
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#ECFDF3] text-primary">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-primary ring-1 ring-[#E6EEE9]">
                     <Icon className="h-5 w-5" strokeWidth={1.75} />
                   </span>
                   <span>
                     <span className="block text-xs text-[#5E6E64]">{label}</span>
-                    <span className="block font-medium text-[#0F1F16]">{value}</span>
+                    <span className="block font-medium text-[#0B1A12]">{value}</span>
                   </span>
+                  <ArrowRight className="ml-auto h-4 w-4 text-[#8A9A90]" />
                 </a>
               ))}
             </div>
@@ -782,57 +950,61 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ───────── CTA band ───────── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#15803D] to-[#0f5f2e] px-4 py-24 text-center text-white">
-        <div
-          className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/10 blur-2xl"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-[#BBF7D0]/20 blur-3xl"
-          aria-hidden
-        />
-        <h2 className="relative mx-auto max-w-3xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-          Give every customer an instant, accurate answer.
-        </h2>
-        <p className="relative mx-auto mt-4 max-w-xl text-lg text-white/85">
-          Set up your AI co-worker today and never miss an enquiry again.
-        </p>
-        <div className="relative mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Button
-            size="lg"
-            className="h-12 rounded-full bg-white px-8 text-base text-primary hover:bg-white/90"
-            asChild
-          >
-            <Link href="/signup">
-              Start free trial <ArrowRight />
-            </Link>
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            className="h-12 rounded-full border-white/40 bg-transparent px-8 text-base text-white hover:bg-white/10"
-            asChild
-          >
-            <Link href="#contact">Book a demo</Link>
-          </Button>
+      {/* ───────── Final call to action ───────── */}
+      <section className="bg-white px-4 pb-24 sm:px-6">
+        <div className="relative isolate mx-auto max-w-6xl overflow-hidden rounded-[32px] bg-[#06140D] px-6 py-16 text-center text-white sm:px-12 sm:py-20">
+          <GridBackdrop />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(34,197,94,0.32),transparent)]"
+          />
+          <h2 className="mx-auto max-w-3xl font-display text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+            Give every customer an instant, accurate answer.
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-lg text-white/65">
+            Set up your AI agent today and never miss an enquiry again.
+          </p>
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Button
+              size="lg"
+              className="h-12 rounded-full bg-[#22C55E] px-8 text-base font-semibold text-[#052E14] hover:bg-[#4ADE80]"
+              asChild
+            >
+              <Link href="/signup">
+                Start free trial <ArrowRight />
+              </Link>
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="h-12 rounded-full border-white/15 bg-white/5 px-8 text-base text-white hover:bg-white/10 hover:text-white"
+              asChild
+            >
+              <Link href="#contact">Book a demo</Link>
+            </Button>
+          </div>
+          <p className="mt-5 text-sm text-white/50">7-day free trial · No credit card · Cancel any time</p>
         </div>
-        <p className="relative mt-5 text-sm text-white/70">
-          7-day free trial · No credit card · Cancel any time
-        </p>
       </section>
 
       {/* ───────── Footer ───────── */}
-      <footer className="bg-[#0F1F16] text-white/80">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+      <footer className="bg-[#06140D] text-white/70">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr_1.2fr]">
           <div>
-            <Logo className="[&_img]:h-9 [&_img]:brightness-0 [&_img]:invert" />
-            <p className="mt-4 max-w-xs text-sm text-white/60">{BRAND.tagline}.</p>
+            <Logo variant="light" />
+            <p className="mt-4 max-w-xs text-sm text-white/55">{BRAND.tagline}.</p>
+            <div className="mt-5 flex items-center gap-3">
+              <WhatsAppLogo className="h-5 w-5" />
+              <TelegramLogo className="h-5 w-5" />
+            </div>
           </div>
-          <nav aria-label="Product" className="grid content-start gap-2 text-sm">
-            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Product</span>
+          <nav aria-label="Product" className="grid content-start gap-2.5 text-sm">
+            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">Product</span>
             <a href="#features" className="hover:text-white">
               Features
+            </a>
+            <a href="#how" className="hover:text-white">
+              How it works
             </a>
             <a href="#use-cases" className="hover:text-white">
               Use cases
@@ -844,8 +1016,8 @@ export default function Home() {
               FAQ
             </a>
           </nav>
-          <nav aria-label="Company" className="grid content-start gap-2 text-sm">
-            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">Company</span>
+          <nav aria-label="Company" className="grid content-start gap-2.5 text-sm">
+            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">Company</span>
             <a href="#contact" className="hover:text-white">
               Contact
             </a>
@@ -856,8 +1028,8 @@ export default function Home() {
               Start free trial
             </Link>
           </nav>
-          <nav aria-label="Contact" className="grid content-start gap-2 text-sm">
-            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/50">
+          <nav aria-label="Contact" className="grid content-start gap-2.5 text-sm">
+            <span className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">
               Get in touch
             </span>
             <a href={`mailto:${BRAND.email}`} className="flex items-center gap-2 hover:text-white">
@@ -877,7 +1049,7 @@ export default function Home() {
           </nav>
         </div>
         <div className="border-t border-white/10">
-          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <p>
               © {new Date().getFullYear()} {BRAND.name} · {BRAND.url.replace('https://', '')}
             </p>

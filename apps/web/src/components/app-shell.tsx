@@ -31,6 +31,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import type { MeDTO } from '@cowork/shared/types';
+import { BRAND } from '@cowork/shared/brand';
 import { Logo } from './brand';
 import { CommandPalette } from './command-palette';
 import { ChangePasswordDialog } from './change-password-dialog';
@@ -317,7 +318,7 @@ export function AppShell({ me, nav, children }: { me: MeDTO; nav: NavItem[]; chi
                   {isAdminArea ? 'Admin panel' : `${me.name}’s workspace`}
                 </div>
                 <div className="truncate text-muted-foreground">
-                  {isAdminArea ? 'CoWork AI' : `${planName(me.plan)} plan`}
+                  {isAdminArea ? BRAND.name : `${planName(me.plan)} plan`}
                 </div>
               </div>
             )}

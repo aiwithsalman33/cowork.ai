@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { BRAND } from '@cowork/shared/brand';
 import { Providers } from './providers';
 import './globals.css';
 
@@ -18,15 +19,16 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'CoWork AI — Your AI co-worker for WhatsApp & Telegram', template: '%s · CoWork AI' },
-  metadataBase: new URL('https://coworkai.zenautomations.in'),
-  description:
-    'CoWork AI answers your customers on WhatsApp and Telegram 24×7 — books appointments, captures leads and knows your business. Made in India.',
+  title: { default: `${BRAND.name} — ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
+  metadataBase: new URL(BRAND.url),
+  description: `${BRAND.name} answers your customers on WhatsApp and Telegram 24×7 — books appointments, captures leads and knows your business. Made in India.`,
+  applicationName: BRAND.name,
   openGraph: {
-    title: 'CoWork AI',
-    description: 'Your AI co-worker for WhatsApp & Telegram',
-    url: 'https://coworkai.zenautomations.in',
-    siteName: 'CoWork AI',
+    title: BRAND.name,
+    description: BRAND.tagline,
+    url: BRAND.url,
+    siteName: BRAND.name,
+    images: [{ url: '/logo-mark.png', width: 512, height: 512, alt: BRAND.name }],
   },
 };
 

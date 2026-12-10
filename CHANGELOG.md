@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Rebrand to Work Engine AI and a new landing page
+
+- **Name:** the product is now **Work Engine AI** everywhere people see it (site, app, emails' default sender,
+  page titles, docs). Internal names stay the same so nothing breaks: database and Docker volume names
+  (`coworkai`), sign-in token issuer, package names, image name, backup file names and the WhatsApp linked-device
+  name.
+- **Logo:** a new mark (a gear with a chat bubble on a green tile) and wordmark: `public/logo.svg`,
+  `logo-light.svg`, `logo-mark.svg`/`.png`, the favicon and the Apple touch icon.
+- **Landing page:** redesigned with a dark hero and product preview, a features grid, how it works, bring your
+  own AI, use cases, pricing, FAQ, contact and a new footer. The nav is transparent over the hero.
+- **Dokploy:** `dokploy.env.example` lists every production variable with notes.
+
 ### Small VPS tuning (1 vCPU, ~1.5 GB free RAM, ~10 GB free disk)
 
 - **Database:** index on `Message.replyToId` (the "already answered?" check on every incoming message was a full

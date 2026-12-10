@@ -156,7 +156,7 @@ export default function HelpPage() {
   }, [q]);
   return (
     <div>
-      <PageHeader title="Help" description="Short guides to get the most out of your AI co-worker." />
+      <PageHeader title="Help" description="Short guides to get the most out of your AI agent." />
       <div className="relative mb-8 max-w-xl">
         <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
         <input

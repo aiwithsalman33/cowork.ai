@@ -1,5 +1,5 @@
 #!/bin/sh
-# CoWork AI — nightly off-site backups (audit C3).
+# Work Engine AI — nightly off-site backups (audit C3).
 #
 #   backup.sh          run as the container command: waits for 02:30 IST every night
 #   backup.sh --now    one backup right now, then exit (exit code 1 on failure)

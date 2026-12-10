@@ -1,4 +1,4 @@
-# CoWork AI — Application Reference
+# Work Engine AI — Application Reference
 
 AI co-worker that answers a business's customers on **WhatsApp and Telegram** 24×7: it uses the business's knowledge base, books appointments, captures leads, sends WhatsApp templates and remembers customers. Multi-tenant SaaS with a free trial, paid plans (Dodo Payments) and an admin panel.
 

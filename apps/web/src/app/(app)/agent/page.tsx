@@ -65,7 +65,7 @@ export default function AgentPage() {
     <div>
       <PageHeader
         title="Agent"
-        description="How your AI co-worker talks, what it can do, and which AI model it uses."
+        description="How your AI agent talks, what it can do, and which AI model it uses."
       />
       <Suspense>
         <AgentConfig />

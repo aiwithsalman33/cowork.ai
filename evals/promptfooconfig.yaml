@@ -1,7 +1,7 @@
-# CoWork AI prompt evals (audit M3). Run: npm run evals   (needs OPENAI_API_KEY)
+# Work Engine AI prompt evals (audit M3). Run: npm run evals   (needs OPENAI_API_KEY)
 # Prompts come from apps/api/src/llm/prompts/exported/*.txt — re-export after changing a prompt:
 #   npm run prompts:export -w @cowork/api
-description: CoWork AI prompts — quality and prompt-injection resistance
+description: Work Engine AI prompts — quality and prompt-injection resistance
 
 prompts:
   - id: file://prompts.cjs:agent

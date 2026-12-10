@@ -112,9 +112,9 @@ Additional notes discovered while building:
 - When customers send several messages quickly, only the newest one is answered (with all of them in context).
   The others are marked `SKIPPED: merged_into_newer_message`.
 
-## Update (2026-11-22): CoworkAI release changes
+## Update (2026-11-22): Work Engine AI release changes
 
-- **Brand:** CoworkAI at https://coworkai.zenautomations.in (name and contact details live in `packages/shared/src/brand.ts`).
+- **Brand:** Work Engine AI at https://coworkai.zenautomations.in (name and contact details live in `packages/shared/src/brand.ts`).
 - **npm workspaces** replace pnpm. Install scripts are approved explicitly in `package.json → allowScripts` (npm 12).
 - **Composio removed.** Google integrations now use each tenant's own Google Cloud OAuth client (Client ID +
   Secret, encrypted) and call the Gmail, Calendar, Sheets, Drive and Docs REST APIs directly. Agent Config has a

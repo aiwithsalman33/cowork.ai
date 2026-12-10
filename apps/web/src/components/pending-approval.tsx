@@ -15,7 +15,7 @@ export function PendingApproval({ me }: { me: MeDTO }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10">
       <div className="mb-8">
-        <Logo className="[&_img]:h-10" />
+        <Logo size="lg" />
       </div>
       <div className="w-full max-w-lg rounded-2xl border bg-card p-8 text-center shadow-sm">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary">

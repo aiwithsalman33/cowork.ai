@@ -59,7 +59,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="grid min-h-dvh bg-white lg:grid-cols-[1fr_1.05fr]">
       <main className="flex flex-col px-5 py-8 sm:px-10">
-        <Logo className="[&_img]:h-9" />
+        <Logo size="lg" />
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-sm">{children}</div>
         </div>
@@ -72,7 +72,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="pointer-events-none absolute -bottom-32 -left-10 h-80 w-80 rounded-full bg-[#BBF7D0]/50 blur-3xl" />
         <div className="relative z-10 max-w-md">
           <h2 className="font-display text-[34px] font-semibold leading-tight text-[#0F1F16]">
-            Your AI co-worker for WhatsApp and Telegram.
+            The AI agent that answers your WhatsApp and Telegram.
           </h2>
           <ul className="mt-8 space-y-5">
             {points.map(({ icon: Icon, title, text }) => (

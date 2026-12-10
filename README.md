@@ -1,6 +1,6 @@
-# CoworkAI
+# Work Engine AI
 
-**Your AI co-worker for WhatsApp & Telegram** — https://coworkai.zenautomations.in
+**The AI agent that answers your WhatsApp & Telegram** — https://coworkai.zenautomations.in
 
 Multi-tenant SaaS where business owners create an AI agent, teach it their business, bring their own AI key,
 connect Google (Sheets, Calendar, Gmail, Drive, Docs) with **their own Google Cloud credentials**, and connect it to
@@ -93,7 +93,7 @@ The first build takes about 8–15 minutes on 1 vCPU. In Dokploy, raise the buil
 1. DNS: an `A` record for `coworkai.zenautomations.in` pointing at the VPS.
 2. Dokploy → **Create Service → Compose** → repo `aiwithsalman33/cowork.ai`, branch `main`, compose path
    **`./docker-compose.prod.yml`**.
-3. **Environment**: `APP_URL=https://coworkai.zenautomations.in`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`,
+3. **Environment**: paste `dokploy.env.example` and fill it in — at least `APP_URL=https://coworkai.zenautomations.in`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`,
    `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`.
 4. **Domains**: `coworkai.zenautomations.in` → service **caddy**, port **8080**, HTTPS on.
 5. Deploy. On start the app runs migrations, seeds skills and flags, and creates the admin. The database starts
@@ -105,7 +105,7 @@ Health: `GET /health/ready` (API) and `GET /web-health` (web), both through Cadd
 
 1. Turn on 2-Step Verification on the Gmail account that sends emails.
 2. Create an **App Password** at https://myaccount.google.com/apppasswords.
-3. Set `SMTP_USER=<that gmail>`, `SMTP_PASS=<16-character app password>`, `MAIL_FROM="CoWork AI <that gmail>"`.
+3. Set `SMTP_USER=<that gmail>`, `SMTP_PASS=<16-character app password>`, `MAIL_FROM="Work Engine AI <that gmail>"`.
 
 ---
 

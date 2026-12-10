@@ -11,31 +11,32 @@ export function PricingCards() {
   const plans = usePublicPlans();
   const billingEnabled = usePublicBillingEnabled();
   return (
-    <div className="mx-auto mt-12 grid max-w-5xl gap-5 md:grid-cols-3">
+    <div className="mx-auto mt-14 grid max-w-5xl items-stretch gap-5 md:grid-cols-3">
       {plans.map((p) => {
         const free = p.id === 'TRIAL';
         return (
           <div
             key={p.id}
             className={cn(
-              'relative flex flex-col rounded-2xl border bg-card p-7',
-              p.popular && 'border-2 border-primary shadow-xl shadow-primary/10',
+              'relative flex flex-col rounded-3xl border border-[#E6EEE9] bg-white p-8',
+              p.popular &&
+                'border-[#15803D] shadow-[0_30px_70px_-30px_rgba(21,128,61,0.45)] ring-1 ring-[#15803D] md:-translate-y-2',
             )}
           >
             {(free || p.popular) && (
               <span
                 className={cn(
-                  'absolute -top-px right-6 rounded-b-lg px-3 py-1 text-[11px] font-bold uppercase text-white',
-                  p.popular ? 'bg-primary' : 'bg-emerald-600',
+                  'absolute -top-3 left-8 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide',
+                  p.popular ? 'bg-[#15803D] text-white' : 'bg-[#ECFDF3] text-[#166534] ring-1 ring-[#BBF7D0]',
                 )}
               >
                 {p.popular ? 'Most popular' : 'Start free'}
               </span>
             )}
-            <h3 className="font-display text-xl font-bold">{p.name}</h3>
+            <h3 className="font-display text-xl font-bold text-[#0B1A12]">{p.name}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{p.tagline}</p>
             <p className="mt-6 flex items-baseline gap-1.5">
-              <span className="font-display text-5xl font-bold">
+              <span className="font-display text-5xl font-bold tracking-tight text-[#0B1A12]">
                 {free ? 'Free' : `₹${p.priceInr.toLocaleString('en-IN')}`}
               </span>
               <span className="text-sm text-muted-foreground">
@@ -46,15 +47,15 @@ export function PricingCards() {
                     : `/${p.durationDays} days`}
               </span>
             </p>
-            <ul className="mt-6 flex-1 space-y-2.5 text-sm">
+            <ul className="mt-7 flex-1 space-y-3 border-t border-[#E6EEE9] pt-7 text-sm text-[#26372D]">
               {[...limitLines(p), ...p.features].map((f) => (
                 <li key={f} className="flex gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> {f}
+                  <CheckCircle2 className="mt-px h-4 w-4 shrink-0 text-primary" /> {f}
                 </li>
               ))}
             </ul>
             <Button
-              className="mt-7 w-full rounded-xl"
+              className="mt-8 w-full rounded-full"
               size="lg"
               variant={p.popular ? 'default' : 'outline'}
               asChild
